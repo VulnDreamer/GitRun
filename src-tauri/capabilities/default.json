@@ -1,0 +1,8 @@
+{
+  "identifier": "main",
+  "description": "Single local window. No shell or filesystem access from the frontend.",
+  "windows": [
+    "main"
+  ],
+  "permissions": []
+}

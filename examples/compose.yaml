@@ -1,0 +1,6 @@
+# GitRun / quick start
+services:
+  welcome:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:18880:80"

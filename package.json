@@ -1,0 +1,31 @@
+{
+  "name": "gitrun",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "web": "tsc --noEmit && node scripts/build.mjs",
+    "dev": "tauri dev",
+    "build": "tauri build --no-bundle",
+    "test": "npm run web && cargo test --locked --manifest-path src-tauri/Cargo.toml",
+    "test:ui": "node tests/ui.mjs",
+    "installer": "tauri build --bundles nsis"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "lucide-react": "^0.577.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.27.7",
+    "playwright-core": "1.58",
+    "prettier": "^3.10.3",
+    "typescript": "5.9"
+  },
+  "license": "MIT"
+}
