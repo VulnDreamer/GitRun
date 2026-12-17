@@ -9,3 +9,8 @@ out/
 coverage/
 playwright-report/
 test-results/
+*.jks
+*.keystore
+*.pass
+*.apk
+*.idsig

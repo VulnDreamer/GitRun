@@ -1,44 +1,58 @@
 # GitRun
 
-Review a Docker Compose file from GitHub, see what will run, and start it locally on Windows. Built with Tauri, Rust, React and SQLite.
+**English** · [简体中文](README.zh-CN.md)
 
-GitRun 从公开 GitHub 仓库或本地 YAML 文件导入简单的 Compose 项目。你可以核对镜像、端口、配置和命令，再决定是否启动。
+Preview a Docker Compose project from GitHub and run it locally on Windows. The Android companion lets you inspect a configuration on your phone and share it with your computer.
 
-[下载安装包](https://github.com/VulnDreamer/GitRun/releases) · [支持范围](#支持范围) · [从源码构建](#从源码构建) · [MIT](LICENSE)
+[Download the beta](https://github.com/VulnDreamer/GitRun/releases) · [Quick start](#quick-start) · [Supported configurations](#supported-configurations) · [Build from source](#build-from-source) · [MIT license](LICENSE)
 
-![GitRun 桌面端管理本机 Nginx 示例](docs/desktop.png)
+![GitRun showing a local Nginx container and its port](docs/desktop.png)
 
-## 用一分钟试跑 Nginx
+## Quick start
 
-1. 在 Windows x64 上启动 Docker Desktop，使用本机 Linux 容器。打开 GitRun，进入「环境检查」确认引擎和 Compose 可用。
-2. 在「项目库」点击 Nginx，或粘贴 `https://github.com/VulnDreamer/GitRun/tree/main/examples`，点击「分析项目」。
-3. 展开实际配置，确认镜像来源与命令。点击「保存并启动」。首次运行可能需要下载镜像。
-4. 等容器启动后访问 [本机 18880 端口](http://127.0.0.1:18880/)，再从「运行日志」查看请求记录。
-5. 点击「停止」可保留容器。点项目名称，选择「移除项目」可移除容器、项目网络和本地记录。容器可写层的文件会丢失，镜像和命名卷会保留。
+The current app interface is in Simplified Chinese. The steps below include the button labels you’ll see on screen.
 
-关闭 GitRun 窗口不会停止容器。「运行中」表示容器进程在运行，服务可能还在初始化。
+1. Start Docker Desktop on Windows x64 using a local Linux container engine. Open **环境检查** (Environment) to check Docker and Compose.
+2. In **项目库** (Library), choose the Nginx example. Alternatively, paste `https://github.com/VulnDreamer/GitRun/tree/main/examples` and click **分析项目** (Analyze).
+3. Review the images, ports, normalized configuration and commands. Choose **保存并启动** (Save and start) when you trust the project. The first run may download the image.
+4. Once Nginx is ready, open [127.0.0.1:18880](http://127.0.0.1:18880/). Check **运行日志** (Logs) to see the request.
+5. Choose **停止** (Stop) to keep the container for later. To remove it, click the project name and select **移除项目** (Remove). This removes the containers, project network and local record. Data in a container’s writable layer will be lost. Images and named volumes remain.
 
-## 支持范围
+Closing the window leaves containers running. The running indicator reports container state. The service inside may still be starting.
 
-| 输入或操作 | 首版行为 |
+## Android companion
+
+Install the test APK on Android 8.0 or newer with an up-to-date Android System WebView. The phone has no remote control over Docker. There is no background sync.
+
+1. Paste a public GitHub URL, choose a local YAML file, or paste the configuration text.
+2. Inspect images, port mappings and warnings. Tap **收藏** (Favorite) for offline access. Mobile checks are preliminary. Review the desktop preview before running a project.
+3. Tap **导出 YAML** (Export) to save the file, or **分享配置** (Share) to send the original text via the Android share sheet. Transfer the file to Windows and import it in GitRun. Saved and exported configurations are plain text. Keep secrets out of them.
+
+<p><img width="305" src="docs/mobile-home.png" alt="GitRun for Android home screen"> &nbsp; <img width="305" src="docs/mobile-preview.png" alt="Compose file preview on Android"></p>
+
+## Supported configurations
+
+| Feature | Desktop behavior |
 | --- | --- |
-| 公开仓库 | 支持 owner/repo、仓库主页、tree 目录、blob 文件页面。分支名须为单段，路径仅支持英文、数字、点、横线和下划线。 |
-| 文件 | 依次尝试 compose.yaml、compose.yml、docker-compose.yaml、docker-compose.yml。单个 UTF-8 文件上限 192 KiB。 |
-| 服务 | 1 至 16 个基于现有镜像的服务。支持显式赋值的环境变量、TCP 短端口映射和简单命名卷。 |
-| 运行 | 在本机独立项目名下执行 Compose。仅绑定 127.0.0.1，忽略原容器名称与重启策略。 |
-| 暂不支持 | 私有仓库、源码构建、宿主目录、外部卷、特权模式、多文件合并、环境文件和变量替换。 |
-| 无 Docker 时 | 可以导入、检查和保存。启动与日志功能需要本机引擎。 |
+| Public GitHub URLs | Accepts owner/repo, repository, tree directory and blob file links. Use single-segment branch names. Path segments support letters, digits, dots, hyphens and underscores. |
+| Files | Searches for compose.yaml, compose.yml, docker-compose.yaml and docker-compose.yml in that order. One UTF-8 file up to 192 KiB. |
+| Services | 1–16 image-based services. Supports explicit environment values, short TCP port mappings and simple named volumes. |
+| Local execution | Generates a separate Compose project name, binds published ports to 127.0.0.1 and removes fixed container names and restart policies. |
+| Unsupported | Private repositories, source builds, host mounts, external volumes, privileged mode, includes, environment files and variable interpolation. |
+| Without Docker | Import, preview and save configurations. Starting containers and retrieving logs require a local engine. |
 
-## 运行前请留意
+## Before you run a project
 
-- GitRun 仅读取指定配置。配置经过字段检查和规范化，预览展示实际传给 Compose 的内容。启动时使用保存的快照。仓库更新后请重新导入。
-- 配置检查无法证明镜像可信。镜像可执行代码、访问网络并占用本机资源。标签可能变化，配置摘要不代表镜像摘要。优先使用自己核验的镜像和固定摘要。参阅 [Docker Compose 信任模型](https://docs.docker.com/compose/trust-model/)。
-- Windows 端在 `%LOCALAPPDATA%\app.gitrun.desktop\library.sqlite` 明文保存项目配置。请勿导入携带密钥或其他敏感信息的文件。移除项目前请自行备份数据。
-- 遇到端口冲突时，请先检查原服务或调整本地 YAML 的主机端口。GitRun 不会自动关闭占用端口的程序。
+- GitRun checks the fields and shows the normalized configuration sent to Compose. Starting a saved project uses that snapshot. Import the file again to pick up upstream changes.
+- A configuration check cannot establish image safety. Containers can run code, access the network and consume local resources. Tags can change. The configuration hash does not identify the image bytes. Prefer verified images pinned by digest. See [Docker’s Compose trust model](https://docs.docker.com/compose/trust-model/).
+- On Windows, snapshots are stored in plain text in `%LOCALAPPDATA%\app.gitrun.desktop\library.sqlite`. Avoid importing credentials. Back up data before removing a project.
+- If a port is already taken, check the existing service or change the host port in your local YAML. GitRun leaves other processes alone.
 
-## 从源码构建
+## Build from source
 
-准备 Node.js 22 或更新版本、Rust stable MSVC、Visual Studio C++ Build Tools、Windows SDK 与 WebView2。参考 [Tauri 开发环境](https://v2.tauri.app/start/prerequisites/)。
+### Windows desktop
+
+Install Node.js 22.12 or later, stable Rust for MSVC, Visual Studio C++ Build Tools, the Windows SDK and WebView2. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```powershell
 npm ci
@@ -48,14 +62,19 @@ npm run test:ui
 npm run installer
 ```
 
-`test:ui` 需要 Microsoft Edge，使用模拟的离线环境。单独运行 `cargo test --manifest-path src-tauri/Cargo.toml -- --ignored` 可检查公开 GitHub 下载行为。安装包输出到 `src-tauri/target/release/bundle/nsis/`。单独生成 Windows 程序可使用 `npm run build`。
+The UI test uses Microsoft Edge and simulates an offline Docker engine. To check live public GitHub downloads, run `cargo test --manifest-path src-tauri/Cargo.toml -- --ignored`. Find the NSIS installer under `src-tauri/target/release/bundle/nsis/`. Use `npm run build` for the executable alone.
 
-## English quick start
+### Android test APK
 
-Start Docker Desktop with a local Linux engine. Open GitRun, choose **Nginx** or paste the [example directory](https://github.com/VulnDreamer/GitRun/tree/main/examples), and review the normalized configuration. Confirm to start, then open [localhost](http://127.0.0.1:18880/). Use the log view to check requests. Stop the project when finished.
+Install PowerShell 7.4+, JDK 21, Android SDK Platform 35 and Build Tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` in your terminal. After `npm ci`, run the following commands.
 
-The interface is in Chinese. Only simple, single-file, image-based Compose projects are supported. Containers can access the network. Inspect the images and commands before launching. Configuration is stored locally in plain text. Avoid secrets. Removing a project preserves named volumes and images.
+```powershell
+npm run test:mobile
+./android/build.ps1
+```
+
+The build uses the Android SDK tools, verifies the signature and checks alignment. Output goes to `out/GitRun_0.1.0_android-test.apk`. The first build creates a local test key and password file under `.android` in your home directory. Keep both outside the repository. A self-built APK uses a different signing certificate from the published beta. The browser test uses a local fixture and a simulated sharing interface.
 
 ## Contributing
 
-欢迎提交可复现的兼容性问题。请提供版本、错误信息和脱敏后的最小配置。请勿附上凭据、私有配置或完整日志。
+Compatibility reports are welcome. Include the app version, error message and a minimal configuration with sensitive values removed. Please leave out credentials, private files and full logs.
