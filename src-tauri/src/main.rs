@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod docker;
+mod inputs;
 mod plan;
+mod ports;
 mod source;
 
 use rusqlite::{params, Connection};
@@ -18,11 +20,20 @@ pub struct Project {
     name: String,
     origin: String,
     plan: plan::Plan,
+    #[serde(default)]
+    fields: inputs::Fields,
+    #[serde(default)]
+    events: Vec<String>,
     commands: std::collections::BTreeMap<String, String>,
 }
 
-fn make_project(name: String, origin: String, yaml: &str) -> Result<Project, String> {
-    let plan = plan::normalize(yaml)?;
+fn make_project(
+    name: String,
+    origin: String,
+    yaml: &str,
+    opts: &inputs::Inputs,
+) -> Result<(Project, Vec<String>), String> {
+    let (plan, fields, values) = plan::import(yaml, opts)?;
     let id = format!("gr-{}", &uuid::Uuid::new_v4().simple().to_string()[..16]);
     let mut commands = std::collections::BTreeMap::new();
     for op in ["check", "start", "stop", "logs", "down"] {
@@ -31,18 +42,24 @@ fn make_project(name: String, origin: String, yaml: &str) -> Result<Project, Str
             format!("docker {}", docker::args(&id, op)?.join(" ")),
         );
     }
-    Ok(Project {
-        id,
-        name,
-        origin,
-        plan,
-        commands,
-    })
+    Ok((
+        Project {
+            fields,
+            events: vec![],
+            id,
+            name,
+            origin,
+            plan,
+            commands,
+        },
+        values,
+    ))
 }
 
 struct Library {
     dir: PathBuf,
-    draft: Mutex<Option<Project>>,
+    draft: Mutex<Option<(Project, Vec<String>)>>,
+    once: Mutex<Option<(String, Vec<String>)>>,
     writes: std::sync::Arc<Mutex<()>>,
 }
 
@@ -102,8 +119,10 @@ async fn analyze(
     kind: String,
     value: String,
     text: String,
+    opts: Option<inputs::Inputs>,
 ) -> Result<Project, String> {
-    let p=tauri::async_runtime::spawn_blocking(move ||{
+    let (p,values)=tauri::async_runtime::spawn_blocking(move ||{
+        let opts=opts.unwrap_or_default();
         let (name,url,yaml)=match kind.as_str(){
             "github"=>source::download(&value)?,
             "file" if value.len()<=210 && !value.starts_with('.') && (value.ends_with(".yml")||value.ends_with(".yaml"))=>{
@@ -117,22 +136,30 @@ async fn analyze(
             },
             _=>return Err("请导入 .yaml 或 .yml 文件。".to_string())
         };
-        make_project(name,url,&yaml)
+        if kind=="github"&&!opts.acknowledged{
+            if let Some(keys)=source::template(&url){return Err(format!("检测到 .env.example，请在「项目变量」填写后重新分析，可生成 .env。模板变量：{keys}"))}
+        }
+        make_project(name,url,&yaml,&opts)
     }).await.map_err(|e|e.to_string())??;
-    *state.draft.lock().map_err(|_| "预览不可用")? = Some(p.clone());
+    *state.draft.lock().map_err(|_| "预览不可用")? = Some((p.clone(), values));
     Ok(p)
 }
 
 #[tauri::command]
-fn save(state: State<'_, Library>, id: String, name: String) -> Result<Project, String> {
+fn save(
+    state: State<'_, Library>,
+    id: String,
+    name: String,
+    start_now: Option<bool>,
+) -> Result<Project, String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
         return Err("项目名应为 1 至 64 个可见字符。".into());
     }
     let mut draft = state.draft.lock().map_err(|_| "读取预览失败")?;
-    let mut p = draft
+    let (mut p, values) = draft
         .as_ref()
-        .filter(|p| p.id == id)
+        .filter(|(p, _)| p.id == id)
         .ok_or("预览已过期，请重新分析。")?
         .clone();
     p.name = name.into();
@@ -143,6 +170,9 @@ fn save(state: State<'_, Library>, id: String, name: String) -> Result<Project, 
             params![p.id, json],
         )
         .map_err(|e| e.to_string())?;
+    if start_now.unwrap_or(false) && !values.is_empty() {
+        *state.once.lock().map_err(|_| "会话不可用")? = Some((id, values));
+    }
     *draft = None;
     Ok(p)
 }
@@ -153,9 +183,17 @@ async fn action(
     id: String,
     digest: String,
     op: String,
+    secrets: Option<Vec<String>>,
 ) -> Result<String, String> {
     let dir = state.dir.clone();
     let writes = state.writes.clone();
+    let mut supplied = secrets.unwrap_or_default();
+    if op == "start" && supplied.is_empty() {
+        let mut cache = state.once.lock().map_err(|_| "会话不可用")?;
+        if cache.as_ref().is_some_and(|x| x.0 == id) {
+            supplied = cache.take().unwrap().1;
+        }
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let _lock = if op != "logs" {
             Some(
@@ -170,7 +208,7 @@ async fn action(
         if p.plan.digest != digest {
             return Err("配置已改变，请刷新。".to_string());
         }
-        let output = docker::execute(&dir, &p, &op)?;
+        let output = perform(&dir, p, &op, &supplied)?;
         if op == "down" {
             db(&dir)?
                 .execute("DELETE FROM projects WHERE id=?1", [id])
@@ -182,6 +220,73 @@ async fn action(
     .map_err(|e| e.to_string())?
 }
 
+fn perform(dir: &Path, mut p: Project, op: &str, values: &[String]) -> Result<String, String> {
+    if op == "start" {
+        if !ports::suggest(&p.plan.ports)?.is_empty() {
+            return Err("端口被占用，请应用新的推荐端口后再次确认。".into());
+        }
+        if !p.fields.is_empty() {
+            if values.len() != p.fields.len() {
+                return Err("请重新填写隐藏的环境变量。".into());
+            }
+            let mut doc: serde_json::Value =
+                serde_json::from_str(&p.plan.config).map_err(|_| "快照无效")?;
+            for ((svc, key), v) in p.fields.iter().zip(values) {
+                let slot = doc
+                    .pointer_mut(&format!("/services/{svc}/environment/{key}"))
+                    .ok_or("环境变量位置无效")?;
+                *slot = serde_json::json!(v);
+            }
+            p.plan = plan::validated(&doc)?;
+        }
+    }
+    if op == "logs" && !p.fields.is_empty() {
+        return Ok("此项目含敏感变量，已隐藏容器原始日志。".into());
+    }
+    docker::execute(dir, &p, op).map_err(|e| {
+        if e.contains("port is already allocated") || e.contains("ports are not available") {
+            return "端口被占用，请刷新推荐。".into();
+        }
+        if !p.fields.is_empty() {
+            "Docker 操作失败，已隐藏含敏感变量的诊断。请检查镜像、变量和端口。".into()
+        } else {
+            e
+        }
+    })
+}
+#[tauri::command]
+fn advise(
+    state: State<'_, Library>,
+    id: String,
+    digest: String,
+    changes: Option<ports::Moves>,
+) -> Result<(Project, ports::Moves), String> {
+    let _lock = state.writes.try_lock().map_err(|_| "请等待当前操作完成")?;
+    let mut draft = state.draft.lock().map_err(|_| "预览不可用")?;
+    let current = draft.as_mut().filter(|(p, _)| p.id == id);
+    let mut p = if let Some((item, _)) = &current {
+        item.clone()
+    } else {
+        lookup(&state.dir, &id)?
+    };
+    if p.plan.digest != digest {
+        return Err("配置已改变，请刷新。".into());
+    }
+    if let Some(m) = changes {
+        ports::apply(&mut p, &m)?;
+        if let Some((item, _)) = current {
+            *item = p.clone()
+        } else {
+            let data = serde_json::to_string(&p).map_err(|e| e.to_string())?;
+            let changed=db(&state.dir)?.execute("UPDATE projects SET snapshot=?1 WHERE id=?2 AND json_extract(snapshot,'$.plan.digest')=?3",params![data,id,digest]).map_err(|e|e.to_string())?;
+            if changed != 1 {
+                return Err("配置已变化，请重新打开项目。".into());
+            }
+        }
+    }
+    let moves = ports::suggest(&p.plan.ports)?;
+    Ok((p, moves))
+}
 #[tauri::command]
 fn open_local(state: State<'_, Library>, id: String, port: u16) -> Result<(), String> {
     let p = lookup(&state.dir, &id)?;
@@ -210,12 +315,13 @@ fn main() {
             app.manage(Library {
                 dir,
                 draft: Mutex::new(None),
+                once: Mutex::new(None),
                 writes: Default::default(),
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            library, status, analyze, save, action, open_local
+            library, status, analyze, save, action, open_local, advise
         ])
         .run(tauri::generate_context!())
         .expect("Cannot launch GitRun");

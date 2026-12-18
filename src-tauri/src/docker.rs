@@ -188,11 +188,12 @@ pub fn execute(dir: &Path, p: &Project, op: &str) -> Result<String, String> {
     if !matches!(op, "start" | "stop" | "logs" | "down") {
         return Err("操作无效。".into());
     }
-    let actual = crate::plan::normalize(&p.plan.config)?;
+    let doc = serde_json::from_str(&p.plan.config).map_err(|_| "无效的配置快照")?;
+    let actual = crate::plan::validated(&doc)?;
     if actual.digest != p.plan.digest {
         return Err("配置校验失败，请重新导入。".into());
     }
-    let cfg = &actual.config;
+    let cfg = &actual.config.replace('$', "$$");
     if op == "start" {
         run(dir, &args(&p.id, "check")?, cfg, 15)?;
     }

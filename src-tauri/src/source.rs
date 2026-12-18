@@ -71,7 +71,7 @@ pub fn parse(input: &str) -> Result<Repo, String> {
 pub fn download(input: &str) -> Result<(String, String, String), String> {
     let repo = parse(input)?;
     let client = Client::builder()
-        .user_agent("GitRun/0.1")
+        .user_agent("GitRun/0.2")
         .timeout(Duration::from_secs(12))
         .redirect(Policy::none())
         .build()
@@ -102,9 +102,41 @@ pub fn download(input: &str) -> Result<(String, String, String), String> {
         return Ok((repo.title, url, yaml));
     }
     Err(
-        "没有找到 Compose 文件。请确认仓库公开可访问，或粘贴包含 compose.yaml 的子目录地址。"
+        "当前目录未找到 Compose 文件。请确认仓库公开可访问，尝试 docker、deploy 或 examples 子目录。若项目没有用 Compose 发布，GitRun 暂时无法运行它。"
             .into(),
     )
+}
+
+// Only fixed public template names are queried. Never request a real environment file.
+pub fn template(url: &str) -> Option<String> {
+    let (dir, _) = url.rsplit_once('/')?;
+    let res = Client::builder()
+        .timeout(Duration::from_secs(5))
+        .redirect(Policy::none())
+        .build()
+        .ok()?
+        .get(format!("{dir}/.env.example"))
+        .send()
+        .ok()?
+        .error_for_status()
+        .ok()?;
+    if !res.status().is_success() {
+        return None;
+    }
+    let mut data = String::new();
+    res.take(32768).read_to_string(&mut data).ok()?;
+    let keys = data
+        .lines()
+        .filter_map(|l| l.trim().split_once('='))
+        .map(|(k, _)| k.trim())
+        .filter(|k| {
+            !k.is_empty()
+                && k.len() < 128
+                && k.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        })
+        .take(50)
+        .collect::<Vec<_>>();
+    Some(keys.join("、"))
 }
 
 #[cfg(test)]

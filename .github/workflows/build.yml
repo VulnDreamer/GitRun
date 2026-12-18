@@ -1,0 +1,54 @@
+name: Verify and build GitRun
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup default stable-msvc
+      - run: npm ci
+      - run: node scripts/version.mjs
+      - run: npm test
+      - run: npm run test:ui
+      - run: npm run test:mobile
+      - name: Build installation candidates without signing secrets
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:JAVA_HOME = $env:JAVA_HOME_21_X64
+          if (!(Test-Path "$env:ANDROID_HOME\build-tools\35.0.0\aapt2.exe") -or !(Test-Path "$env:ANDROID_HOME\platforms\android-35\android.jar")) {
+            & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" '"platforms;android-35"' '"build-tools;35.0.0"'
+          }
+          npm run installer
+          ./scripts/msix.ps1 -Unsigned
+          ./android/build.ps1 -Unsigned
+          New-Item -ItemType Directory candidates | Out-Null
+          Copy-Item src-tauri/target/release/bundle/nsis/*-setup.exe candidates
+          Copy-Item out/msix/*-unsigned.msix candidates
+          Copy-Item out/GitRun-unsigned.apk candidates
+          git rev-parse HEAD | Set-Content candidates/commit.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        with:
+          name: gitrun-candidates
+          path: candidates/
+          if-no-files-found: error
+          retention-days: 7

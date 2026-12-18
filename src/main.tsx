@@ -33,7 +33,10 @@ import {
 import { Logo, Mark, Stack } from "./Art";
 import "./main.css";
 
+import { VariablesPanel, options, emptyVariables } from "./Variables";
 type Project = {
+  fields: [string, string][];
+  events: string[];
   id: string;
   name: string;
   origin: string;
@@ -98,6 +101,33 @@ function App() {
   const [selected, select] = useState("");
   const [log, setLog] = useState("");
   const [drag, setDrag] = useState(false);
+  const [vars, setVars] = useState(emptyVariables);
+  const [panel, setPanel] = useState(false);
+  const [retry, setRetry] = useState<[string, string, string]>();
+  const [moves, setMoves] = useState<Record<string, number>>({});
+  const [secrets, setSecrets] = useState<string[]>([]);
+  const seq = useRef(0);
+  async function advise(p: Project, mode: Mode, apply = false) {
+    const version = ++seq.current;
+    if (apply) setBusy("正在更新端口…");
+    try {
+      const [project, m] = await invoke<[Project, Record<string, number>]>(
+        "advise",
+        { id: p.id, digest: p.plan.digest, changes: apply ? moves : null },
+      );
+      if (version !== seq.current) return;
+      setMoves(m);
+      if (apply) {
+        setModal({ p: project, mode });
+        setError("");
+        if (mode === "start") refresh();
+      }
+    } catch (e) {
+      if (version === seq.current) setError(String(e));
+    } finally {
+      if (apply) setBusy("");
+    }
+  }
   const picker = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const refreshId = useRef(0);
@@ -157,9 +187,15 @@ function App() {
     try {
       const value = await run(current, "logs");
       if (rid === logId.current)
-        setLog(value || "暂无输出。启动项目或访问服务后再刷新。");
+        setLog(
+          [
+            ...(current.events || []),
+            value || "暂无输出。启动项目或访问服务后再刷新。",
+          ].join("\n"),
+        );
     } catch (e) {
-      if (rid === logId.current) setLog("读取失败\n" + String(e));
+      if (rid === logId.current)
+        setLog([...(current.events || []), "读取失败", String(e)].join("\n"));
     }
   }
   useEffect(() => {
@@ -173,6 +209,9 @@ function App() {
   }
   function show(p: Project, mode: Mode) {
     setModal({ p, mode });
+    setMoves({});
+    setSecrets([]);
+    if (mode === "draft" || mode === "start") advise(p, mode);
     setTitle(p.name.slice(0, 64));
     setError("");
   }
@@ -182,7 +221,12 @@ function App() {
       setError("");
     }
   }
-  async function analyze(kind: string, value: string, text = "") {
+  async function analyze(
+    kind: string,
+    value: string,
+    text = "",
+    again = false,
+  ) {
     if (busy || modal) return;
     if (!value.trim()) {
       setError("请先粘贴 GitHub 地址，或选择本地 Compose 文件。");
@@ -191,12 +235,26 @@ function App() {
     setBusy("正在分析配置…");
     setError("");
     try {
+      const opt = options(kind === "example" ? emptyVariables() : vars, again);
       show(
-        await invoke<Project>("analyze", { kind, value: value.trim(), text }),
+        await invoke<Project>("analyze", {
+          kind,
+          value: value.trim(),
+          text,
+          opts: opt,
+        }),
         "draft",
       );
+      setRetry(undefined);
+      setVars(emptyVariables());
+      setPanel(false);
     } catch (e) {
-      setError(String(e));
+      const msg = String(e);
+      setError(msg);
+      if (kind !== "example") {
+        setRetry([kind, value, text]);
+        if (/变量|env_file|环境配置|env.example/.test(msg)) setPanel(true);
+      }
     } finally {
       setBusy("");
     }
@@ -220,7 +278,12 @@ function App() {
     }
   }
   const run = (p: Project, op: string) =>
-    invoke<string>("action", { id: p.id, digest: p.plan.digest, op });
+    invoke<string>("action", {
+      id: p.id,
+      digest: p.plan.digest,
+      op,
+      secrets: op === "start" ? secrets : [],
+    });
   async function perform(action: "save" | "start" | "stop" | "down") {
     if (!modal || busy) return;
     setError("");
@@ -235,7 +298,11 @@ function App() {
     let p = modal.p;
     try {
       if (modal.mode === "draft") {
-        p = await invoke<Project>("save", { id: p.id, name: title });
+        p = await invoke<Project>("save", {
+          id: p.id,
+          name: title,
+          startNow: action === "start",
+        });
         setModal({ p, mode: "start" });
         setUrl("");
         setSearch("");
@@ -251,7 +318,9 @@ function App() {
         }[action],
       );
       setModal(undefined);
+      setSecrets([]);
     } catch (e) {
+      if (action === "start") advise(p, "start");
       setError(String(e));
     } finally {
       await refresh();
@@ -261,7 +330,16 @@ function App() {
   const problem = error && (
     <div className="warning" role="alert">
       <CircleAlert size={17} />
-      <span>{error}</span>
+      <span className="issueList">
+        {error.split("\n").map((x, i) => (
+          <span key={i}>{x}</span>
+        ))}
+        {!modal && error.includes("未找到 Compose") && (
+          <button className="link" onClick={() => analyze("example", "nginx")}>
+            体验 Nginx 示例 →
+          </button>
+        )}
+      </span>
       <button aria-label="关闭提示" onClick={() => setError("")}>
         <X size={15} />
       </button>
@@ -315,7 +393,7 @@ function App() {
             <ChevronRight size={15} />
           </button>
           <div className="version">
-            <span>GitRun</span>v0.1.0
+            <span>GitRun</span>v0.2.0
           </div>
         </div>
       </aside>
@@ -394,7 +472,12 @@ function App() {
                       spellCheck="false"
                       placeholder="https://github.com/owner/repo"
                       value={url}
-                      onChange={(e) => setUrl(e.target.value)}
+                      onChange={(e) => {
+                        setUrl(e.target.value);
+                        setRetry(undefined);
+                        setVars(emptyVariables());
+                        setPanel(false);
+                      }}
                     />
                     <button disabled={!!busy}>
                       {busy && !modal ? (
@@ -426,6 +509,33 @@ function App() {
                   />
                 </div>
               </section>
+              <div className="varPanel">
+                <button onClick={() => setPanel(!panel)} aria-expanded={panel}>
+                  <FileCode2 size={16} />
+                  项目变量与环境文件 {panel ? "−" : "＋"}
+                </button>
+                {panel && (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      setVars(emptyVariables());
+                      setRetry(undefined);
+                      setPanel(false);
+                      setError("");
+                    }}
+                  >
+                    清空
+                  </button>
+                )}
+                {panel && (
+                  <VariablesPanel
+                    disabled={!!busy}
+                    value={vars}
+                    onChange={setVars}
+                    retry={retry ? () => analyze(...retry, true) : undefined}
+                  />
+                )}
+              </div>
               {!modal && problem}
               {health?.error && (
                 <button className="offline" onClick={() => go("health")}>
@@ -667,7 +777,7 @@ function App() {
               </p>
               <h3>03　核对后再运行</h3>
               <p>
-                仅导入使用现成镜像的简单项目。暂不支持源码构建、主机目录、外部配置和环境变量替换。请核对镜像、命令、端口与明文配置，只运行可信项目。容器可以访问网络。
+                仅导入使用现成镜像的简单项目。支持手动关联环境文件和填写项目变量，暂不支持源码构建和主机目录。请核对镜像、命令、端口与明文配置，只运行可信项目。容器可以访问网络。
               </p>
               <h3>04　访问并管理</h3>
               <p>
@@ -738,6 +848,52 @@ function App() {
                       </b>
                     </div>
                   </div>
+                  {p.events?.map((note, i) => (
+                    <p key={i} className="hint">
+                      {note}
+                    </p>
+                  ))}
+                  {mode !== "details" && Object.keys(moves).length > 0 && (
+                    <section className="portBox">
+                      <b>端口已占用</b>
+                      {Object.entries(moves).map(([a, b]) => (
+                        <p key={a}>
+                          127.0.0.1:{a} → 127.0.0.1:{b}
+                        </p>
+                      ))}
+                      <button
+                        className="primary"
+                        disabled={!!busy}
+                        onClick={() => advise(p, mode, true)}
+                      >
+                        {mode === "draft"
+                          ? "应用推荐端口"
+                          : "应用并保存推荐端口"}
+                      </button>
+                      <button disabled={!!busy} onClick={() => advise(p, mode)}>
+                        刷新推荐
+                      </button>
+                    </section>
+                  )}
+                  {mode === "start" &&
+                    p.fields?.map(([svc, k], i) => (
+                      <label key={i} className="name">
+                        {svc} · {k}
+                        <input
+                          autoComplete="off"
+                          type="password"
+                          placeholder="重新填写，值可为空"
+                          value={secrets[i] ?? ""}
+                          onChange={(e) =>
+                            setSecrets(
+                              p.fields.map((_, j) =>
+                                j === i ? e.target.value : (secrets[j] ?? ""),
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                    ))}
                   <div className="notice">
                     <ShieldCheck size={18} />
                     <div>
@@ -808,7 +964,10 @@ function App() {
                     <button
                       className={mode === "down" ? "danger" : "primary"}
                       disabled={
-                        !connected || (mode === "draft" && !title.trim())
+                        !connected ||
+                        ((mode === "draft" || mode === "start") &&
+                          Object.keys(moves).length > 0) ||
+                        (mode === "draft" && !title.trim())
                       }
                       onClick={() => perform(mode === "draft" ? "start" : mode)}
                     >

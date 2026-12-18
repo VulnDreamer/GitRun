@@ -81,6 +81,7 @@ function analyze(text: string) {
           "ports",
           "volumes",
           "environment",
+          "env_file",
           "entrypoint",
           "command",
           "restart",
@@ -96,6 +97,7 @@ function analyze(text: string) {
       )
         flags.add(name + " · 暂不支持 " + k);
     }
+    if (s.env_file) flags.add("服务环境文件需在电脑上手动关联。");
     if (s.environment) flags.add("含环境变量，请检查是否有私密内容。");
     if (s.command || s.entrypoint) flags.add("包含自定义命令，运行前请核对。");
     if (
@@ -116,6 +118,7 @@ function analyze(text: string) {
       flags.add("含宿主目录或未声明的卷，桌面端可能拒绝启动。");
     if (s.ports && !Array.isArray(s.ports)) throw Error("ports 应为列表。");
     for (const m of s.ports || []) {
+      if (String(m).includes("$")) continue;
       const match =
         typeof m === "string" &&
         /^(?:(?:127\.0\.0\.1|0\.0\.0\.0):)?(\d+):(\d+)(?:\/tcp)?$/.exec(m);
@@ -133,7 +136,7 @@ function analyze(text: string) {
     };
   });
   if (JSON.stringify(data).includes("$"))
-    flags.add("存在变量替换，桌面版暂不支持。");
+    flags.add("请在桌面版填写项目变量，再检查最终配置。");
   return { rows, flags: [...flags] };
 }
 
@@ -219,6 +222,10 @@ function App() {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const file = useRef<HTMLInputElement>(null);
+  const sensitive =
+    /pass|token|secret|key|auth|credential|database_url|dsn/i.test(
+      selected.raw,
+    );
   const saved = items.some((i) => i.raw === selected.raw);
   function home() {
     setView("home");
@@ -253,6 +260,10 @@ function App() {
     }
   }
   function favorite() {
+    if (sensitive && !saved) {
+      setError("此原文可能含密钥，请先移除敏感信息再收藏。");
+      return;
+    }
     const list = saved
       ? items.filter((i) => i.raw !== selected.raw)
       : [selected, ...items];
@@ -347,13 +358,11 @@ function App() {
                   return;
                 }
                 inspect(
-                  f
-                    .arrayBuffer()
-                    .then((b) => ({
-                      name: f.name,
-                      source: "本地文件",
-                      raw: new TextDecoder("utf-8", { fatal: true }).decode(b),
-                    })),
+                  f.arrayBuffer().then((b) => ({
+                    name: f.name,
+                    source: "本地文件",
+                    raw: new TextDecoder("utf-8", { fatal: true }).decode(b),
+                  })),
                 );
               }}
             />
@@ -461,7 +470,11 @@ function App() {
               </div>
             )}
             <h2>原始配置</h2>
-            <pre>{selected.raw}</pre>
+            <pre>
+              {sensitive
+                ? "疑似敏感配置已隐藏，导出或分享时仍包含原文。"
+                : selected.raw}
+            </pre>
             <p className="foot">
               导出或分享会包含完整原文。请先移除密码和令牌。
             </p>

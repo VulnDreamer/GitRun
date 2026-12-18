@@ -1,5 +1,6 @@
 # Requires PowerShell 7, JDK 17+, Android API 35 and Build Tools 35.0.0.
 param(
+    [switch]$Unsigned,
     [string]$Sdk = $env:ANDROID_HOME,
     [string]$Jdk = $env:JAVA_HOME,
     [string]$KeyStore = (Join-Path $HOME '.android\gitrun-test.jks')
@@ -26,6 +27,10 @@ try {
     & "$tools\d8.bat" --release --min-api 26 --lib $jar --output "$work\dex" "$work\app.jar"
     & "$Jdk\bin\jar.exe" uf "$work\base.apk" -C "$work\dex" classes.dex
     & "$tools\zipalign.exe" -f -p 4 "$work\base.apk" "$work\aligned.apk"
+    if ($Unsigned) {
+        Copy-Item -LiteralPath "$work\aligned.apk" -Destination "$out\GitRun-unsigned.apk"
+        return
+    }
     # Generate a project-specific local testing key. The signing material is never in the repository.
     $secretFile = "$KeyStore.pass"
     if (!(Test-Path -LiteralPath $KeyStore)) {
@@ -35,7 +40,8 @@ try {
         [IO.File]::WriteAllText($secretFile, $secret)
         & "$Jdk\bin\keytool.exe" -genkeypair -keystore $KeyStore -alias gitrun-test -keyalg RSA -keysize 3072 -validity 3650 -storepass:file $secretFile -keypass:file $secretFile -dname 'CN=GitRun Test Build'
     }
-    $apk = Join-Path $out 'GitRun_0.1.0_android-test.apk'
+    $version = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
+    $apk = Join-Path $out ("GitRun_" + $version + "_android-test.apk")
     & "$tools\apksigner.bat" sign --ks $KeyStore --ks-key-alias gitrun-test --ks-pass "file:$secretFile" --out $apk "$work\aligned.apk"
     & "$tools\apksigner.bat" verify --verbose --print-certs $apk
     & "$tools\zipalign.exe" -c 4 $apk

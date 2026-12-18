@@ -66,6 +66,23 @@ fn bind(value: &Value) -> Result<(u16, String), String> {
     Ok((host, format!("127.0.0.1:{host}:{target}")))
 }
 
+const ALLOWED: &[&str] = &[
+    "image",
+    "ports",
+    "volumes",
+    "environment",
+    "command",
+    "entrypoint",
+    "depends_on",
+    "restart",
+    "container_name",
+    "working_dir",
+    "user",
+    "read_only",
+    "init",
+    "expose",
+    "healthcheck",
+];
 fn normalize_service(
     name: &str,
     value: &Value,
@@ -77,27 +94,7 @@ fn normalize_service(
         return Err("服务名应以字母或数字开头，且只含英文、数字、点、横线或下划线。".into());
     }
     let mut s = value.as_object().ok_or("服务配置应为对象。")?.clone();
-    keys(
-        &s,
-        &[
-            "image",
-            "ports",
-            "volumes",
-            "environment",
-            "command",
-            "entrypoint",
-            "depends_on",
-            "restart",
-            "container_name",
-            "working_dir",
-            "user",
-            "read_only",
-            "init",
-            "expose",
-            "healthcheck",
-        ],
-        name,
-    )?;
+    keys(&s, ALLOWED, name)?;
     let image = s
         .get("image")
         .and_then(Value::as_str)
@@ -152,7 +149,7 @@ fn normalize_service(
         if !explicit {
             return Err("环境变量必须显式赋值，禁止继承本机环境。".into());
         }
-        notes.insert("环境变量将随配置明文保存在本机。请勿导入含密钥的文件。".into());
+        notes.insert("快照为明文存储，自动识别可能遗漏敏感项。请勿保存真实密钥。".into());
     }
     if let Some(health) = s.get("healthcheck") {
         keys(
@@ -180,7 +177,7 @@ fn normalize_service(
     Ok(s)
 }
 
-pub fn normalize(yaml: &str) -> Result<Plan, String> {
+fn parse(yaml: &str) -> Result<Value, String> {
     if yaml.len() > MAX_BYTES {
         return Err("配置文件超过 192 KiB。".into());
     }
@@ -192,6 +189,87 @@ pub fn normalize(yaml: &str) -> Result<Plan, String> {
         ),
         None => "无法解析 YAML，请检查文件内容。".into(),
     })?;
+    Ok(input)
+}
+
+#[cfg(test)]
+pub fn normalize(yaml: &str) -> Result<Plan, String> {
+    import(yaml, &Default::default()).map(|(p, _, _)| p)
+}
+
+pub fn import(
+    yaml: &str,
+    opts: &crate::inputs::Inputs,
+) -> Result<(Plan, crate::inputs::Fields, Vec<String>), String> {
+    let mut input = parse(yaml)?;
+    diagnostics(&input)?;
+    let fields = crate::inputs::resolve(&mut input, opts)?;
+    let mut values = Vec::new();
+    for (svc, key) in &fields {
+        let v = &mut input["services"][svc]["environment"][key];
+        if !(v.is_string() || v.is_boolean() || v.is_number()) {
+            return Err("敏感环境变量必须显式赋值。".into());
+        }
+        values.push(
+            v.as_str()
+                .map(str::to_string)
+                .unwrap_or_else(|| v.to_string()),
+        );
+        *v = json!("••••••");
+    }
+    let mut p = validated(&input)?;
+    if !fields.is_empty() {
+        p.notes
+            .push("敏感项已隐藏，不写入快照。重新启动时需重新填写。".into());
+    }
+    Ok((p, fields, values))
+}
+
+fn diagnostics(doc: &Value) -> Result<(), String> {
+    let mut issues = vec![];
+    if let Some(root) = doc.as_object() {
+        for k in root
+            .keys()
+            .filter(|k| !matches!(k.as_str(), "services" | "name" | "version" | "volumes"))
+        {
+            issues.push(format!("顶层 · {k} 暂不支持，请使用独立配置文件。"))
+        }
+    }
+    if let Some(services) = doc.get("services").and_then(Value::as_object) {
+        for (name, svc) in services {
+            let Some(map) = svc.as_object() else { continue };
+            for (k, v) in map {
+                if k == "env_file" {
+                    continue;
+                }
+                if k == "volumes"
+                    && v.as_array().is_some_and(|a| {
+                        a.iter().any(|x| {
+                            x.as_str().is_none_or(|s| {
+                                s.split_once(':')
+                                    .is_none_or(|(n, _)| !valid_name(n) && !n.contains('$'))
+                            })
+                        })
+                    })
+                {
+                    issues.push(format!(
+                        "{name} · volumes：禁止宿主机目录、匿名卷及长语法，请改用项目命名卷。"
+                    ))
+                }
+                if let Err(e) = keys(&Map::from_iter([(k.clone(), Value::Null)]), ALLOWED, name) {
+                    issues.push(e)
+                }
+            }
+        }
+    }
+    if issues.is_empty() {
+        Ok(())
+    } else {
+        Err(issues.join("\n"))
+    }
+}
+
+pub fn validated(input: &Value) -> Result<Plan, String> {
     let root = input.as_object().ok_or("配置应包含 services。")?;
     keys(root, &["services", "volumes", "version", "name"], "顶层")?;
     let services = input["services"]

@@ -988,3 +988,67 @@ pre {
     font-size: 12px;
   }
 }
+
+.varPanel {
+  margin: 14px 0;
+  color: #526877;
+  font-size: 13px;
+}
+.varPanel > button:first-child {
+  margin-right: 24px;
+}
+.variables,
+.portBox {
+  margin-top: 10px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #d8e2e6;
+  border-radius: 12px;
+  min-width: 0;
+}
+.pair,
+.varTools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+.pair > *:not(button) {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.pair > input {
+  background: #f5f8fa;
+  border: 1px solid #dce5eb;
+  padding: 8px;
+  border-radius: 6px;
+}
+.varTools {
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.variables p {
+  margin-bottom: 8px;
+}
+.issueList > span {
+  display: block;
+  margin-bottom: 4px;
+}
+.portBox {
+  background: #fff6e5;
+  margin-bottom: 14px;
+}
+.portBox button {
+  margin: 8px 14px 0 0;
+}
+.portBox p {
+  font-family: Consolas, monospace;
+}
+.dialogBody .name {
+  margin-top: 6px;
+  white-space: normal;
+}
+.warning .issueList {
+  height: auto;
+}
