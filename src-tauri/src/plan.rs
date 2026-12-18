@@ -300,9 +300,6 @@ pub fn validated(input: &Value) -> Result<Plan, String> {
         result["volumes"] = json!(volumes);
     }
     let config = serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?;
-    if config.contains('$') {
-        return Err("配置含有变量替换。请改用明确的值，GitRun 不会读取环境文件。".into());
-    }
     if config.len() > MAX_BYTES {
         return Err("展开后的配置过大。".into());
     }

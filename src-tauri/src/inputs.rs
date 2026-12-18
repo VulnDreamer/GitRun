@@ -165,6 +165,7 @@ fn parse_file(text: &str, vars: &Vars) -> Result<Vars, String> {
             return Err(invalid());
         }
         let v = v.trim();
+        let mut secret = false;
         let val = if v.starts_with('\'') || v.starts_with('"') {
             let quote = v.chars().next().unwrap();
             let end = v[1..].rfind(quote).ok_or_else(invalid)? + 1;
@@ -176,16 +177,22 @@ fn parse_file(text: &str, vars: &Vars) -> Result<Vars, String> {
             if quote == '\'' {
                 content.to_string()
             } else {
-                expand(content, vars, 0, &mut false)?
+                expand(content, vars, 0, &mut secret)?
             }
         } else {
             expand(
                 v.split_once(" #").map_or(v, |x| x.0).trim_end(),
                 vars,
                 0,
-                &mut false,
+                &mut secret,
             )?
         };
+        if secret && !sensitive(k) {
+            return Err(format!(
+                "环境配置第 {} 行不能将敏感变量转存到普通字段。",
+                i + 1
+            ));
+        }
         total += val.len() + k.len();
         if total > MAX_BYTES {
             return Err("环境配置过大。".into());
@@ -248,6 +255,7 @@ pub fn resolve(doc: &mut Value, options: &Inputs) -> Result<Fields, String> {
                 return Err("单个服务最多 32 份环境文件。".into());
             }
             let mut env = Map::new();
+            let mut env_budget = MAX_BYTES;
             let mut hidden = BTreeSet::new();
             for f in files {
                 let path = safe_path(f.as_str().ok_or("env_file 请使用相对路径字符串或列表。")?)?;
@@ -255,6 +263,9 @@ pub fn resolve(doc: &mut Value, options: &Inputs) -> Result<Fields, String> {
                     format!("{name} · 缺少 env_file 文件 {path}。请手动添加并核对相对路径。")
                 })?;
                 for (key, v) in parse_file(text, &vars)? {
+                    env_budget = env_budget
+                        .checked_sub(key.len() + v.len())
+                        .ok_or("合并后的环境文件过大")?;
                     env.insert(key, Value::String(v));
                 }
             }
@@ -275,7 +286,11 @@ pub fn resolve(doc: &mut Value, options: &Inputs) -> Result<Fields, String> {
             for (k, mut v) in explicit {
                 if let Some(x) = v.as_str() {
                     let mut secret = false;
-                    v = Value::String(expand(x, &vars, 0, &mut secret)?);
+                    let result = expand(x, &vars, 0, &mut secret)?;
+                    env_budget = env_budget
+                        .checked_sub(result.len())
+                        .ok_or("展开后的环境变量过大")?;
+                    v = Value::String(result);
                     if secret {
                         hidden.insert(k.clone());
                     }

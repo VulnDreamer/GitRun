@@ -10,7 +10,7 @@ GitRun 从公开 GitHub 仓库或本地 YAML 文件导入简单的 Compose 项�
 
 ## 用一分钟试跑 Nginx
 
-[Windows x64 MSIX 测试包](https://github.com/VulnDreamer/GitRun/releases/tag/v0.1.0-beta.1) 面向 Windows 10 内部版本 19041 及以上，需要 WebView2。此包使用自签名测试证书，Windows 需要信任该证书才能安装。请先用单独的 MSIX SHA-256 清单核对安装包和公开 CER，再决定是否信任。希望保持系统信任设置不变时，请使用 EXE 安装包。详见[微软测试签名说明](https://learn.microsoft.com/zh-cn/windows/msix/package/create-certificate-package-signing)。
+[Windows x64 MSIX 测试包](https://github.com/VulnDreamer/GitRun/releases/tag/v0.2.0) 面向 Windows 10 内部版本 19041 及以上，需要 WebView2。未做 MSIX 安装实测。此包使用自签名测试证书，Windows 需要信任该证书才能安装。请先用统一的 SHA256SUMS.txt核对安装包和公开 CER，再决定是否信任。希望保持系统信任设置不变时，请使用 EXE 安装包。详见[微软测试签名说明](https://learn.microsoft.com/zh-cn/windows/msix/package/create-certificate-package-signing)。
 
 1. 在 Windows x64 上启动 Docker Desktop，使用本机 Linux 容器。打开 GitRun，进入「环境检查」确认引擎和 Compose 可用。
 2. 在「项目库」点击 Nginx，或粘贴 `https://github.com/VulnDreamer/GitRun/tree/main/examples`，点击「分析项目」。
@@ -19,6 +19,16 @@ GitRun 从公开 GitHub 仓库或本地 YAML 文件导入简单的 Compose 项�
 5. 点击「停止」可保留容器。点项目名称，选择「移除项目」可移除容器、项目网络和本地记录。容器可写层的文件会丢失，镜像和命名卷会保留。
 
 关闭 GitRun 窗口不会停止容器。「运行中」表示容器进程在运行，服务可能还在初始化。
+
+## 项目变量与本机端口
+
+展开「项目变量与环境文件」，显式关联同目录的 .env，或在表单手动填写，手填值优先。针对服务的 env_file，选择需要的文件并填写对应相对路径，例如 config/app.vars。多个文件按顺序覆盖，environment 优先级最高。服务文件不提供项目级插值变量。程序不会按 YAML 中的路径自行读取电脑文件。GitHub 导入可提示同目录 .env.example 的字段名，填写后点「重新分析」。「生成 .env」会在确认后将表单明文导出。
+
+支持单行 NAME=value，以及 `$VAR`、`${VAR}`、`${VAR:-默认值}`、`${VAR-默认值}`、`${VAR:?提示}`、`${VAR?提示}`、加号替代、嵌套默认值和 `$$` 转义。缺少无默认值的变量时中止导入，不自动继承宿主机变量。暂不支持完整 Compose 语法、多行环境变量及 env_file 长对象。
+
+识别出的敏感环境字段不写入新快照，重新启动需重填对应字段，原始容器日志会隐藏。未识别字段和旧记录仍可能明文保存，请勿使用真实密钥。端口被占用时可在后续 512 个端口内推荐本机可用端口，应用后再次确认。日志中可查看调整记录。
+
+[兼容性对照和发布流程](docs/verification.md)
 
 ## Android 配置助手
 
@@ -32,21 +42,21 @@ Android 8.0 及以上可安装测试 APK。建议使用较新的 Android System 
 
 ## 支持范围
 
-| 输入或操作 | 首版行为 |
+| 输入或操作 | 当前行为 |
 | --- | --- |
 | 公开仓库 | 支持 owner/repo、仓库主页、tree 目录、blob 文件页面。分支名须为单段，路径仅支持英文、数字、点、横线和下划线。 |
 | 文件 | 依次尝试 compose.yaml、compose.yml、docker-compose.yaml、docker-compose.yml。单个 UTF-8 文件上限 192 KiB。 |
 | 服务 | 1 至 16 个基于现有镜像的服务。支持显式赋值的环境变量、TCP 短端口映射和简单命名卷。 |
 | 运行 | 在本机独立项目名下执行 Compose。仅绑定 127.0.0.1，忽略原容器名称与重启策略。 |
-| 暂不支持 | 私有仓库、源码构建、宿主目录、外部卷、特权模式、多文件合并、环境文件和变量替换。 |
+| 暂不支持 | 私有仓库、源码构建、宿主目录、外部卷、特权模式、多文件合并、自动读取宿主机文件和 env_file 长对象。 |
 | 无 Docker 时 | 可以导入、检查和保存。启动与日志功能需要本机引擎。 |
 
 ## 运行前请留意
 
-- GitRun 仅读取指定配置。配置经过字段检查和规范化，预览展示实际传给 Compose 的内容。启动时使用保存的快照。仓库更新后请重新导入。
+- GitRun 读取指定配置和用户选择的关联文件。配置经过字段检查和规范化，预览展示实际传给 Compose 的内容。启动时使用保存的快照。仓库更新后请重新导入。
 - 配置检查无法证明镜像可信。镜像可执行代码、访问网络并占用本机资源。标签可能变化，配置摘要不代表镜像摘要。优先使用自己核验的镜像和固定摘要。参阅 [Docker Compose 信任模型](https://docs.docker.com/compose/trust-model/)。
 - Windows 端在 `%LOCALAPPDATA%\app.gitrun.desktop\library.sqlite` 明文保存项目配置。请勿导入携带密钥或其他敏感信息的文件。移除项目前请自行备份数据。
-- 遇到端口冲突时，请先检查原服务或调整本地 YAML 的主机端口。GitRun 不会自动关闭占用端口的程序。
+- 遇到端口冲突时，可应用推荐端口或调整 YAML。GitRun 不会自动关闭占用端口的程序。
 
 ## 从源码构建
 
@@ -60,7 +70,7 @@ npm run test:ui
 npm run installer
 ```
 
-`test:ui` 需要 Microsoft Edge，使用模拟的离线环境。单独运行 `cargo test --manifest-path src-tauri/Cargo.toml -- --ignored` 可检查公开 GitHub 下载行为。安装包输出到 `src-tauri/target/release/bundle/nsis/`。单独生成 Windows 程序可使用 `npm run build`。
+`test:ui` 需要 Microsoft Edge，使用模拟的离线环境。单独运行 `cargo test --manifest-path src-tauri/Cargo.toml github_live -- --ignored` 可检查公开 GitHub 下载行为。安装包输出到 `src-tauri/target/release/bundle/nsis/`。单独生成 Windows 程序可使用 `npm run build`。
 
 ### 构建 Windows MSIX
 
@@ -75,7 +85,7 @@ npm run test:mobile
 ./android/build.ps1
 ```
 
-构建脚本调用 Android SDK 官方工具编译 Java 和网页资源，生成 `out/GitRun_0.1.0_android-test.apk`，并运行签名及对齐校验。首次运行会在用户目录的 `.android` 下创建本地测试密钥和密码文件，请保留在仓库外。自行构建和发布页的签名不同，不能直接覆盖安装。`test:mobile` 使用模拟网络响应和系统分享接口检查前端。
+构建脚本调用 Android SDK 官方工具编译 Java 和网页资源，生成 `out/GitRun_0.2.0_android-test.apk`，并运行签名及对齐校验。首次运行会在用户目录的 `.android` 下创建本地测试密钥和密码文件，请保留在仓库外。自行构建和发布页的签名不同，不能直接覆盖安装。`test:mobile` 使用模拟网络响应和系统分享接口检查前端。
 
 ## 参与贡献
 

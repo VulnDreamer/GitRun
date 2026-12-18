@@ -1,0 +1,190 @@
+[
+  {
+    "name": "simple1",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19900:80\"]}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "simple2",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19901:80\"],\"environment\":{\"TZ\":\"UTC\"}}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "simple3",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19902:80\"],\"init\":true}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "simple4",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19903:80\"],\"restart\":\"unless-stopped\"}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "simple5",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19904:80\"],\"container_name\":\"temp\"}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "vars1",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"${PORT:-8080}:80\"]}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "vars2",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"${EMPTY-8081}:80\"]}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "vars3",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"${P:?set P}:80\"]}}}",
+    "vars": "P=19907",
+    "files": {}
+  },
+  {
+    "name": "vars4",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"${P?set P}:80\"]}}}",
+    "vars": "P=19908",
+    "files": {}
+  },
+  {
+    "name": "vars5",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"${P}:80\"]}}}",
+    "vars": "P=19909",
+    "files": {}
+  },
+  {
+    "name": "files1",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:${TAG}\",\"ports\":[\"19910:80\"]}}}",
+    "vars": "",
+    "files": {
+      ".env": "TAG=alpine",
+      "config/a": "ONE=1",
+      "b": "ONE=2"
+    }
+  },
+  {
+    "name": "files2",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19911:80\"],\"env_file\":\"config/a\"}}}",
+    "vars": "",
+    "files": {
+      ".env": "TAG=alpine",
+      "config/a": "ONE=1",
+      "b": "ONE=2"
+    }
+  },
+  {
+    "name": "files3",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19912:80\"],\"env_file\":[\"config/a\",\"b\"]}}}",
+    "vars": "",
+    "files": {
+      ".env": "TAG=alpine",
+      "config/a": "ONE=1",
+      "b": "ONE=2"
+    }
+  },
+  {
+    "name": "files4",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19913:80\"],\"env_file\":\"b\",\"environment\":{\"ONE\":\"3\"}}}}",
+    "vars": "",
+    "files": {
+      ".env": "TAG=alpine",
+      "config/a": "ONE=1",
+      "b": "ONE=2"
+    }
+  },
+  {
+    "name": "files5",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19914:80\"],\"environment\":[\"A=$$HOME\"]}}}",
+    "vars": "",
+    "files": {
+      ".env": "TAG=alpine",
+      "config/a": "ONE=1",
+      "b": "ONE=2"
+    }
+  },
+  {
+    "name": "multi1",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19915:80\"],\"depends_on\":[\"cache\"]},\"cache\":{\"image\":\"nginx:alpine\",\"environment\":{\"ROLE\":\"cache\"}}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "multi2",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19916:80\"],\"depends_on\":[\"proxy\"]},\"proxy\":{\"image\":\"nginx:alpine\",\"environment\":{\"ROLE\":\"proxy\"}}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "multi3",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19917:80\"],\"depends_on\":[\"database\"]},\"database\":{\"image\":\"nginx:alpine\",\"environment\":{\"ROLE\":\"database\"}}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "multi4",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19918:80\"],\"depends_on\":[\"api\"]},\"api\":{\"image\":\"nginx:alpine\",\"environment\":{\"ROLE\":\"api\"}}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "multi5",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"19919:80\"],\"depends_on\":[\"worker\"]},\"worker\":{\"image\":\"nginx:alpine\",\"environment\":{\"ROLE\":\"worker\"}}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "occupied1",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"18880:80\"]}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "occupied2",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"18882:80\"]}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "occupied3",
+    "yaml": "{\"services\":{\"web\":{\"image\":\"nginx:alpine\",\"ports\":[\"18884:80\"]}}}",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "reject1",
+    "yaml": "services:\n  web:\n    image: nginx:alpine\n    build: .",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "reject2",
+    "yaml": "services:\n  web:\n    image: nginx:alpine\n    privileged: true",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "reject3",
+    "yaml": "services:\n  web:\n    image: nginx:alpine\n    volumes: ['./data:/var/lib/x']",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "reject4",
+    "yaml": "services:\n  web:\n    image: nginx:alpine\n    network_mode: host",
+    "vars": "",
+    "files": {}
+  },
+  {
+    "name": "reject5",
+    "yaml": "services:\n  web:\n    image: nginx:alpine\n    env_file: ../private",
+    "vars": "",
+    "files": {}
+  }
+]

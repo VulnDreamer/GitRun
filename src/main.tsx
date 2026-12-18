@@ -217,6 +217,8 @@ function App() {
   }
   function dismiss() {
     if (!busy) {
+      seq.current++;
+      setSecrets([]);
       setModal(undefined);
       setError("");
     }
@@ -253,7 +255,17 @@ function App() {
       setError(msg);
       if (kind !== "example") {
         setRetry([kind, value, text]);
-        if (/变量|env_file|环境配置|env.example/.test(msg)) setPanel(true);
+        if (/变量|env_file|环境配置|env.example/.test(msg)) {
+          setPanel(true);
+          const name = msg.match(/缺少必填变量 ([a-zA-Z_][a-zA-Z_0-9]*)/)?.[1];
+          if (
+            name &&
+            vars.pairs.length === 1 &&
+            !vars.pairs[0][0] &&
+            !vars.pairs[0][1]
+          )
+            setVars({ ...vars, pairs: [[name, ""]] });
+        }
       }
     } finally {
       setBusy("");

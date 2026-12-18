@@ -1,0 +1,30 @@
+name: Verify signed packages and publish
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Successful tag workflow run ID
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: write
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.build }}
+        run: |
+          $env:JAVA_HOME = $env:JAVA_HOME_21_X64
+          if (!(Test-Path "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat")) {
+            & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" '"build-tools;35.0.0"'
+          }
+          ./scripts/release.ps1 -Mode Publish -Run ([long]$env:BUILD_RUN)

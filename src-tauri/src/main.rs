@@ -2,6 +2,8 @@
 
 mod docker;
 mod inputs;
+#[cfg(test)]
+mod matrix;
 mod plan;
 mod ports;
 mod source;
@@ -72,13 +74,37 @@ fn db(dir: &Path) -> Result<Connection, String> {
     Ok(c)
 }
 
+fn decode(data: &str) -> Result<Project, String> {
+    let mut p: Project = serde_json::from_str(data).map_err(|_| "项目记录无法读取。")?;
+    let doc: serde_json::Value = serde_json::from_str(&p.plan.config).map_err(|_| "快照无效")?;
+    let checked = plan::validated(&doc)?;
+    if checked.digest != p.plan.digest
+        || checked.ports != p.plan.ports
+        || checked.images != p.plan.images
+    {
+        return Err("快照完整性检查失败。".into());
+    }
+    // Old snapshots did not have a redaction map. Re-project before sending to the WebView.
+    if !data.contains("\"fields\"") {
+        let (safe, fields, _) = plan::import(&p.plan.config, &Default::default())?;
+        if !fields.is_empty() {
+            p.fields = fields;
+            p.plan = safe;
+            p.plan
+                .notes
+                .push("旧记录原文仍在数据库。移除并重新导入可改用脱敏快照。".into());
+        }
+    }
+    Ok(p)
+}
+
 fn lookup(dir: &Path, id: &str) -> Result<Project, String> {
     let data: String = db(dir)?
         .query_row("SELECT snapshot FROM projects WHERE id=?1", [id], |r| {
             r.get(0)
         })
         .map_err(|_| "项目不存在，请刷新。")?;
-    let p: Project = serde_json::from_str(&data).map_err(|_| "项目记录无法读取。")?;
+    let p = decode(&data)?;
     if p.id != id {
         return Err("项目标识不匹配。".into());
     }
@@ -96,10 +122,7 @@ fn library(state: State<'_, Library>) -> Result<Vec<Project>, String> {
         .map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for row in rows {
-        out.push(
-            serde_json::from_str(&row.map_err(|e| e.to_string())?)
-                .map_err(|_| "项目记录无法读取。")?,
-        );
+        out.push(decode(&row.map_err(|e| e.to_string())?)?);
     }
     Ok(out)
 }
@@ -278,7 +301,21 @@ fn advise(
             *item = p.clone()
         } else {
             let data = serde_json::to_string(&p).map_err(|e| e.to_string())?;
-            let changed=db(&state.dir)?.execute("UPDATE projects SET snapshot=?1 WHERE id=?2 AND json_extract(snapshot,'$.plan.digest')=?3",params![data,id,digest]).map_err(|e|e.to_string())?;
+            let conn = db(&state.dir)?;
+            let prior: String = conn
+                .query_row("SELECT snapshot FROM projects WHERE id=?1", [&id], |r| {
+                    r.get(0)
+                })
+                .map_err(|e| e.to_string())?;
+            if decode(&prior)?.plan.digest != digest {
+                return Err("快照已更新。".into());
+            }
+            let changed = conn
+                .execute(
+                    "UPDATE projects SET snapshot=?1 WHERE id=?2 AND snapshot=?3",
+                    params![data, id, prior],
+                )
+                .map_err(|e| e.to_string())?;
             if changed != 1 {
                 return Err("配置已变化，请重新打开项目。".into());
             }

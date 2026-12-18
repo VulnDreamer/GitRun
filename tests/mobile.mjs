@@ -72,6 +72,12 @@ try {
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
     true,
   );
+  await click("返回项目库"); await click("粘贴配置");
+  await area.fill("services: {web: {image: nginx, env_file: web.vars, environment: {API_KEY: demoPrivate, MODE: '$MODE'}}}");
+  await click("检查配置");
+  await page.getByText(/桌面版填写项目变量/).waitFor();
+  assert.ok(!(await page.locator("body").innerText()).includes("demoPrivate"));
+  await click("收藏");await page.getByRole("alert").getByText(/请先移除/).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "PASS mobile web: GitHub fixture, upload, paste, validation, favorites, persistence, export and share bridge arguments",

@@ -4,13 +4,13 @@
 
 Preview a Docker Compose project from GitHub and run it locally on Windows. The Android companion lets you inspect a configuration on your phone and share it with your computer.
 
-[Download the beta](https://github.com/VulnDreamer/GitRun/releases) · [Quick start](#quick-start) · [Supported configurations](#supported-configurations) · [Build from source](#build-from-source) · [MIT license](LICENSE)
+[Download GitRun](https://github.com/VulnDreamer/GitRun/releases) · [Quick start](#quick-start) · [Supported configurations](#supported-configurations) · [Build from source](#build-from-source) · [MIT license](LICENSE)
 
 ![GitRun showing a local Nginx container and its port](docs/desktop.png)
 
 ## Quick start
 
-The [Windows x64 MSIX beta](https://github.com/VulnDreamer/GitRun/releases/tag/v0.1.0-beta.1) targets Windows 10 build 19041 or later and requires WebView2. It uses a self-signed test certificate. Windows must trust that certificate to install the MSIX. Verify the package and public CER using the separate MSIX SHA-256 list before evaluating trust. If you prefer to keep your trust settings unchanged, use the EXE installer. See [Microsoft’s test signing guidance](https://learn.microsoft.com/windows/msix/package/create-certificate-package-signing).
+The [Windows x64 MSIX](https://github.com/VulnDreamer/GitRun/releases/tag/v0.2.0) targets Windows 10 build 19041 or later and requires WebView2. It uses a self-signed test certificate. MSIX installation has not been tested. Windows must trust that certificate to install the MSIX. Verify the package and public CER using the unified SHA256SUMS.txt before evaluating trust. If you prefer to keep your trust settings unchanged, use the EXE installer. See [Microsoft’s test signing guidance](https://learn.microsoft.com/windows/msix/package/create-certificate-package-signing).
 
 The current app interface is in Simplified Chinese. The steps below include the button labels you’ll see on screen.
 
@@ -21,6 +21,16 @@ The current app interface is in Simplified Chinese. The steps below include the 
 5. Choose **停止** (Stop) to keep the container for later. To remove it, click the project name and select **移除项目** (Remove). This removes the containers, project network and local record. Data in a container’s writable layer will be lost. Images and named volumes remain.
 
 Closing the window leaves containers running. The running indicator reports container state. The service inside may still be starting.
+
+## Variables and local ports
+
+Open **项目变量与环境文件**. Link the project's .env file explicitly or enter values. The form takes priority. Assign relative paths such as config/app.vars to the files referenced by a service's env_file list. Later files override earlier ones, and environment entries override the files. Service files do not supply project-level variables. GitRun never follows a path from YAML into your filesystem. GitHub import can suggest field names from a sibling .env.example. Fill the form and use **重新分析** to continue. **生成 .env** exports the form in plain text only after confirmation.
+
+Use single-line NAME=value entries. Supported expressions include `$VAR`, `${VAR}`, `${VAR:-default}`, `${VAR-default}`, `${VAR:?message}`, `${VAR?message}`, alternatives with +, nested defaults and `$$`. Missing variables without a default stop import. No automatic host variable inheritance. Full Compose syntax, multiline dotenv values and long env_file objects are outside this release.
+
+Recognized sensitive environment fields are hidden and omitted from new snapshots. Re-enter the resolved sensitive fields on restart. Raw container logs are hidden for these projects. Credentials in unrecognized fields and old snapshots may still be plain text. Avoid real secrets. A busy TCP port can be remapped to the next available loopback port within 512 positions. Review the changed preview before launch. Port changes appear in Logs.
+
+[Compatibility results and release procedure](docs/verification.md)
 
 ## Android companion
 
@@ -40,7 +50,7 @@ Install the test APK on Android 8.0 or newer with an up-to-date Android System W
 | Files | Searches for compose.yaml, compose.yml, docker-compose.yaml and docker-compose.yml in that order. One UTF-8 file up to 192 KiB. |
 | Services | 1–16 image-based services. Supports explicit environment values, short TCP port mappings and simple named volumes. |
 | Local execution | Generates a separate Compose project name, binds published ports to 127.0.0.1 and removes fixed container names and restart policies. |
-| Unsupported | Private repositories, source builds, host mounts, external volumes, privileged mode, includes, environment files and variable interpolation. |
+| Unsupported | Private repositories, source builds, host mounts, external volumes, privileged mode, includes, automatic host file access and long env_file objects. |
 | Without Docker | Import, preview and save configurations. Starting containers and retrieving logs require a local engine. |
 
 ## Before you run a project
@@ -48,7 +58,7 @@ Install the test APK on Android 8.0 or newer with an up-to-date Android System W
 - GitRun checks the fields and shows the normalized configuration sent to Compose. Starting a saved project uses that snapshot. Import the file again to pick up upstream changes.
 - A configuration check cannot establish image safety. Containers can run code, access the network and consume local resources. Tags can change. The configuration hash does not identify the image bytes. Prefer verified images pinned by digest. See [Docker’s Compose trust model](https://docs.docker.com/compose/trust-model/).
 - On Windows, snapshots are stored in plain text in `%LOCALAPPDATA%\app.gitrun.desktop\library.sqlite`. Avoid importing credentials. Back up data before removing a project.
-- If a port is already taken, check the existing service or change the host port in your local YAML. GitRun leaves other processes alone.
+- If a port is already taken, review the suggested replacement. GitRun leaves other processes alone.
 
 ## Build from source
 
@@ -64,7 +74,7 @@ npm run test:ui
 npm run installer
 ```
 
-The UI test uses Microsoft Edge and simulates an offline Docker engine. To check live public GitHub downloads, run `cargo test --manifest-path src-tauri/Cargo.toml -- --ignored`. Find the NSIS installer under `src-tauri/target/release/bundle/nsis/`. Use `npm run build` for the executable alone.
+The UI test uses Microsoft Edge and simulates an offline Docker engine. To check live public GitHub downloads, run `cargo test --manifest-path src-tauri/Cargo.toml github_live -- --ignored`. Find the NSIS installer under `src-tauri/target/release/bundle/nsis/`. Use `npm run build` for the executable alone.
 
 ### Windows MSIX
 
@@ -79,7 +89,7 @@ npm run test:mobile
 ./android/build.ps1
 ```
 
-The build uses the Android SDK tools, verifies the signature and checks alignment. Output goes to `out/GitRun_0.1.0_android-test.apk`. The first build creates a local test key and password file under `.android` in your home directory. Keep both outside the repository. A self-built APK uses a different signing certificate from the published beta. The browser test uses a local fixture and a simulated sharing interface.
+The build uses the Android SDK tools, verifies the signature and checks alignment. Output goes to `out/GitRun_0.2.0_android-test.apk`. The first build creates a local test key and password file under `.android` in your home directory. Keep both outside the repository. A self-built APK uses a different signing certificate from the release. The browser test uses a local fixture and a simulated sharing interface.
 
 ## Contributing
 
