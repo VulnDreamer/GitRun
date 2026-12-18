@@ -10,6 +10,8 @@ GitRun 从公开 GitHub 仓库或本地 YAML 文件导入简单的 Compose 项�
 
 ## 用一分钟试跑 Nginx
 
+[Windows x64 MSIX 测试包](https://github.com/VulnDreamer/GitRun/releases/tag/v0.1.0-beta.1) 面向 Windows 10 内部版本 19041 及以上，需要 WebView2。此包使用自签名测试证书，Windows 需要信任该证书才能安装。请先用单独的 MSIX SHA-256 清单核对安装包和公开 CER，再决定是否信任。希望保持系统信任设置不变时，请使用 EXE 安装包。详见[微软测试签名说明](https://learn.microsoft.com/zh-cn/windows/msix/package/create-certificate-package-signing)。
+
 1. 在 Windows x64 上启动 Docker Desktop，使用本机 Linux 容器。打开 GitRun，进入「环境检查」确认引擎和 Compose 可用。
 2. 在「项目库」点击 Nginx，或粘贴 `https://github.com/VulnDreamer/GitRun/tree/main/examples`，点击「分析项目」。
 3. 展开实际配置，确认镜像来源与命令。点击「保存并启动」。首次运行可能需要下载镜像。
@@ -59,6 +61,10 @@ npm run installer
 ```
 
 `test:ui` 需要 Microsoft Edge，使用模拟的离线环境。单独运行 `cargo test --manifest-path src-tauri/Cargo.toml -- --ignored` 可检查公开 GitHub 下载行为。安装包输出到 `src-tauri/target/release/bundle/nsis/`。单独生成 Windows 程序可使用 `npm run build`。
+
+### 构建 Windows MSIX
+
+执行 `npm run build` 后，使用 PowerShell 7.4 及以上版本和 Windows SDK 中的 MakeAppx、SignTool。用 `./scripts/msix.ps1 -Unsigned` 试打包并核对解包结果。正式执行签名时，使用当前用户个人证书区中的代码签名证书，运行 `./scripts/msix.ps1 -Thumbprint <证书指纹>`。脚本把安装包、公开证书和校验清单写入 `out/msix/`，不会安装应用或修改证书信任设置。
 
 ### 构建 Android 测试包
 

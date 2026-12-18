@@ -10,6 +10,8 @@ Preview a Docker Compose project from GitHub and run it locally on Windows. The 
 
 ## Quick start
 
+The [Windows x64 MSIX beta](https://github.com/VulnDreamer/GitRun/releases/tag/v0.1.0-beta.1) targets Windows 10 build 19041 or later and requires WebView2. It uses a self-signed test certificate. Windows must trust that certificate to install the MSIX. Verify the package and public CER using the separate MSIX SHA-256 list before evaluating trust. If you prefer to keep your trust settings unchanged, use the EXE installer. See [Microsoft’s test signing guidance](https://learn.microsoft.com/windows/msix/package/create-certificate-package-signing).
+
 The current app interface is in Simplified Chinese. The steps below include the button labels you’ll see on screen.
 
 1. Start Docker Desktop on Windows x64 using a local Linux container engine. Open **环境检查** (Environment) to check Docker and Compose.
@@ -63,6 +65,10 @@ npm run installer
 ```
 
 The UI test uses Microsoft Edge and simulates an offline Docker engine. To check live public GitHub downloads, run `cargo test --manifest-path src-tauri/Cargo.toml -- --ignored`. Find the NSIS installer under `src-tauri/target/release/bundle/nsis/`. Use `npm run build` for the executable alone.
+
+### Windows MSIX
+
+After `npm run build`, use PowerShell 7.4+ and the Windows SDK tools MakeAppx and SignTool. Run `./scripts/msix.ps1 -Unsigned` to check packaging and compare the unpacked files. For a signed build, run `./scripts/msix.ps1 -Thumbprint <certificate-thumbprint>` with a code signing certificate in the current user’s personal store. The script writes the installer, public certificate and hashes to `out/msix/`. It does not install the package or change certificate trust.
 
 ### Android test APK
 
