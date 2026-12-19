@@ -10,8 +10,8 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-pub fn cli() -> Command {
-    let mut c = Command::new("docker");
+fn cli(program: &str) -> Command {
+    let mut c = Command::new(program);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -43,7 +43,21 @@ fn collect(mut pipe: impl Read) -> String {
 }
 
 fn run(dir: &Path, args: &[&str], input: &str, timeout: u64) -> Result<String, String> {
-    let mut child = cli()
+    launch(dir, "docker", args, input, timeout, None)
+}
+fn launch(
+    dir: &Path,
+    program: &str,
+    args: &[&str],
+    input: &str,
+    timeout: u64,
+    host: Option<&str>,
+) -> Result<String, String> {
+    let mut cmd = cli(program);
+    if let Some(host) = host {
+        cmd.env_remove("DOCKER_CONTEXT").env("DOCKER_HOST", host);
+    }
+    let mut child = cmd
         .current_dir(dir)
         .args(args)
         .stdin(Stdio::piped())
@@ -79,6 +93,7 @@ fn run(dir: &Path, args: &[&str], input: &str, timeout: u64) -> Result<String, S
     }
 }
 
+#[cfg(not(target_os = "linux"))]
 fn endpoint(dir: &Path) -> Result<String, String> {
     let name = if std::env::var_os("DOCKER_CONTEXT").is_none() {
         std::env::var("DOCKER_HOST").ok().filter(|v| !v.is_empty())
@@ -106,9 +121,56 @@ fn endpoint(dir: &Path) -> Result<String, String> {
     }
 }
 
+#[cfg(target_os = "linux")]
+struct Target {
+    host: String,
+    mode: String,
+    label: String,
+    standalone: bool,
+}
+#[cfg(target_os = "linux")]
+const MISSING:&str="未找到可用的 Linux Docker CLI。请查看 Docker Engine 官方安装说明或发行版软件仓库，安装引擎和 Compose v2 插件。";
+#[cfg(target_os = "linux")]
+fn detect(dir: &Path) -> Result<Target, String> {
+    let version = run(dir, &["--version"], "", 6).map_err(|_| MISSING)?;
+    if version.is_empty() {
+        return Err(MISSING.into());
+    }
+    let (host, mode) = crate::platform::endpoint()?;
+    let (label, standalone) = match launch(
+        dir,
+        "docker",
+        &["compose", "version", "--short"],
+        "",
+        8,
+        Some(&host),
+    ) {
+        Ok(v) if !v.is_empty() => (format!("docker compose {v}"), false),
+        _ => {
+            let v = launch(
+                dir,
+                "docker-compose",
+                &["version", "--short"],
+                "",
+                8,
+                Some(&host),
+            )
+            .map_err(|_| "未找到 Docker Compose。请安装 Compose v2 插件。")?;
+            (format!("docker-compose {v}"), true)
+        }
+    };
+    Ok(Target {
+        host,
+        mode,
+        label,
+        standalone,
+    })
+}
 #[derive(Serialize, Default, Debug)]
 pub struct Health {
     pub compose: String,
+    pub standalone: bool,
+    pub linux: bool,
     pub engine: String,
     pub endpoint: String,
     pub error: String,
@@ -116,10 +178,28 @@ pub struct Health {
 }
 
 pub fn health(dir: &Path, projects: &[Project]) -> Health {
-    let mut h = Health::default();
+    let mut h = Health {
+        linux: cfg!(target_os = "linux"),
+        ..Default::default()
+    };
     let result = (|| -> Result<(), String> {
-        h.endpoint = endpoint(dir)?;
-        h.compose = run(dir, &["compose", "version", "--short"], "", 8)?;
+        #[cfg(not(target_os = "linux"))]
+        {
+            h.endpoint = endpoint(dir)?;
+            h.compose = run(dir, &["compose", "version", "--short"], "", 8)?;
+        }
+        #[cfg(target_os = "linux")]
+        let target = detect(dir)?;
+        #[cfg(target_os = "linux")]
+        {
+            h.endpoint = format!("{} · {}", target.mode, target.host);
+            h.compose = target.label.clone();
+            h.standalone = target.standalone;
+        }
+        #[cfg(target_os = "linux")]
+        let run = |d: &Path, a: &[&str], i: &str, t: u64| {
+            launch(d, "docker", a, i, t, Some(&target.host))
+        };
         h.engine = run(dir, &["version", "--format", "{{.Server.Version}}"], "", 10)?;
         if projects.is_empty() {
             return Ok(());
@@ -184,7 +264,33 @@ pub fn args<'a>(id: &'a str, op: &str) -> Result<Vec<&'a str>, String> {
 }
 
 pub fn execute(dir: &Path, p: &Project, op: &str) -> Result<String, String> {
+    execute_as(dir, p, op, None)
+}
+
+pub fn execute_as(
+    dir: &Path,
+    p: &Project,
+    op: &str,
+    _choice: Option<&str>,
+) -> Result<String, String> {
+    #[cfg(not(target_os = "linux"))]
     endpoint(dir)?;
+    #[cfg(target_os = "linux")]
+    let engine = detect(dir)?;
+    #[cfg(target_os = "linux")]
+    if (engine.standalone && _choice.is_none()) || _choice.is_some_and(|v| v != engine.label) {
+        return Err("Compose 版本发生变化或尚未确认独立版，请刷新环境检查后重试。".into());
+    }
+    #[cfg(target_os = "linux")]
+    let run = |d: &Path, a: &[&str], i: &str, t: u64| {
+        if engine.standalone {
+            let mut args = a[1..].to_vec();
+            args.retain(|x| !matches!(*x, "--pull" | "missing"));
+            launch(d, "docker-compose", &args, i, t, Some(&engine.host))
+        } else {
+            launch(d, "docker", a, i, t, Some(&engine.host))
+        }
+    };
     if !matches!(op, "start" | "stop" | "logs" | "down") {
         return Err("操作无效。".into());
     }

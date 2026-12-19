@@ -50,7 +50,7 @@ type Project = {
     count: number;
   };
 };
-type Health = {
+type Health = { linux?:boolean; standalone?:boolean;
   compose: string;
   engine: string;
   endpoint: string;
@@ -133,7 +133,7 @@ function App() {
   const refreshId = useRef(0);
   const logId = useRef(0);
   const current = projects.find((p) => p.id === selected) || projects[0];
-  const connected = !!health?.engine && !health.error;
+  const [consent,setConsent]=useState("");const connected = !!health?.engine && !health.error && (!health.standalone||consent===health.compose);
   const status = (p: Project) => health?.states[p.id] || "unknown";
   const running = projects.filter((p) => status(p) === "running").length;
   const filtered = projects.filter(
@@ -181,7 +181,7 @@ function App() {
     return () => clearInterval(t);
   }, [checking, busy, projects.length]);
   async function logs() {
-    if (!current) return;
+    if (!current) return; if(health?.standalone&&consent!==health.compose){setLog("请在环境检查中确认独立版 Compose。");return}
     const rid = ++logId.current;
     setLog("正在读取日志…");
     try {
@@ -294,7 +294,7 @@ function App() {
       id: p.id,
       digest: p.plan.digest,
       op,
-      secrets: op === "start" ? secrets : [],
+      secrets: op === "start" ? secrets : [],client:health?.linux?health.compose:null,
     });
   async function perform(action: "save" | "start" | "stop" | "down") {
     if (!modal || busy) return;
@@ -367,7 +367,7 @@ function App() {
     </div>
   );
   const p = modal?.p;
-  const mode = modal?.mode;
+  const mode = modal?.mode; const command=(line:string)=>health?.standalone?line.replace("docker compose ","docker-compose ").replace(" --pull missing",""):line;
   return (
     <div className="app">
       <aside>
@@ -405,7 +405,7 @@ function App() {
             <ChevronRight size={15} />
           </button>
           <div className="version">
-            <span>GitRun</span>v0.2.0
+            <span>GitRun</span>v0.3.0
           </div>
         </div>
       </aside>
@@ -549,10 +549,10 @@ function App() {
                 )}
               </div>
               {!modal && problem}
-              {health?.error && (
+              {(health?.error || (health?.standalone&&!connected)) && (
                 <button className="offline" onClick={() => go("health")}>
                   <CircleAlert size={16} />
-                  暂时无法连接 Docker，仍可分析和保存项目。<b>查看原因 →</b>
+                  {health?.standalone&&!health.error?"需要确认独立版 Compose。":"暂时无法连接 Docker，仍可分析和保存项目。"}<b>查看原因 →</b>
                 </button>
               )}
               <div className="sectionTitle">
@@ -741,8 +741,7 @@ function App() {
             <section className="panel">
               <h2>本地运行环境</h2>
               <p>
-                GitRun 使用当前 Docker 上下文。请启动 Docker
-                Desktop，并切换到本机 Linux 容器。
+                {health?.linux?"仅连接本机 Unix socket。请确认 Docker Engine 和 Compose 已就绪。":"GitRun 使用当前 Docker 上下文。请启动 Docker Desktop，并切换到本机 Linux 容器。"}
               </p>
               {[
                 [HardDrive, "本机连接", health?.endpoint],
@@ -765,7 +764,7 @@ function App() {
                   </div>
                 );
               })}
-              {health?.error && <pre className="issue">{health.error}</pre>}
+              {health?.standalone&&<div className="portBox"><label><input type="checkbox" checked={consent===health.compose} onChange={e=>setConsent(e.target.checked?health.compose:"")}/> 使用独立版 {health.compose}。旧版 v1 的变量和镜像拉取行为可能不同，建议升级到 Compose v2 插件。仅本次会话有效。</label></div>}{health?.error && <pre className="issue">{health.error}</pre>}
               <button className="primary" disabled={checking} onClick={refresh}>
                 <RefreshCw size={15} className={checking ? "spin" : ""} />
                 重新检查
@@ -775,7 +774,7 @@ function App() {
           {view === "guide" && (
             <section className="panel guide">
               <h2>第一次使用 GitRun</h2>
-              <h3>01　启动 Docker Desktop</h3>
+              <h3>01　启动 Docker 引擎</h3>
               <p>
                 到环境检查页确认本机引擎和 Compose 都可用。没有 Docker
                 时仍可导入和预览配置。
@@ -928,8 +927,8 @@ function App() {
                   <p className="hint">执行命令 · 配置由标准输入传入</p>
                   <pre>
                     {mode === "start" || mode === "draft"
-                      ? p.commands.check + "\n" + p.commands.start
-                      : p.commands[mode]}
+                      ? command(p.commands.check) + "\n" + command(p.commands.start)
+                      : command(p.commands[mode])}
                   </pre>
                 </>
               )}

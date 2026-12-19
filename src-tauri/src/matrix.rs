@@ -139,7 +139,7 @@ fn real_matrix() {
             assert!(p.plan.ports[0] > old)
         }
         let http = format!("http://127.0.0.1:{}/", p.plan.ports[0]);
-        let start = perform(&dir, p.clone(), "start", &[]);
+        let start = perform(&dir, p.clone(), "start", &[], None);
         let ok = start.is_ok()
             && (0..20).any(|_| {
                 std::thread::sleep(std::time::Duration::from_millis(250));

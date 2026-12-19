@@ -5,6 +5,7 @@ mod inputs;
 #[cfg(test)]
 mod matrix;
 mod plan;
+mod platform;
 mod ports;
 mod source;
 
@@ -14,6 +15,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
+#[cfg(feature = "desktop")]
 use tauri::{Manager, State};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -111,6 +113,7 @@ fn lookup(dir: &Path, id: &str) -> Result<Project, String> {
     Ok(p)
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command]
 fn library(state: State<'_, Library>) -> Result<Vec<Project>, String> {
     let c = db(&state.dir)?;
@@ -127,6 +130,7 @@ fn library(state: State<'_, Library>) -> Result<Vec<Project>, String> {
     Ok(out)
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command]
 async fn status(state: State<'_, Library>) -> Result<docker::Health, String> {
     let projects = library(state.clone())?;
@@ -136,6 +140,7 @@ async fn status(state: State<'_, Library>) -> Result<docker::Health, String> {
         .map_err(|e| e.to_string())
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command]
 async fn analyze(
     state: State<'_, Library>,
@@ -168,6 +173,7 @@ async fn analyze(
     Ok(p)
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command]
 fn save(
     state: State<'_, Library>,
@@ -200,6 +206,7 @@ fn save(
     Ok(p)
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command]
 async fn action(
     state: State<'_, Library>,
@@ -207,6 +214,7 @@ async fn action(
     digest: String,
     op: String,
     secrets: Option<Vec<String>>,
+    client: Option<String>,
 ) -> Result<String, String> {
     let dir = state.dir.clone();
     let writes = state.writes.clone();
@@ -231,7 +239,7 @@ async fn action(
         if p.plan.digest != digest {
             return Err("配置已改变，请刷新。".to_string());
         }
-        let output = perform(&dir, p, &op, &supplied)?;
+        let output = perform(&dir, p, &op, &supplied, client.as_deref())?;
         if op == "down" {
             db(&dir)?
                 .execute("DELETE FROM projects WHERE id=?1", [id])
@@ -243,7 +251,13 @@ async fn action(
     .map_err(|e| e.to_string())?
 }
 
-fn perform(dir: &Path, mut p: Project, op: &str, values: &[String]) -> Result<String, String> {
+fn perform(
+    dir: &Path,
+    mut p: Project,
+    op: &str,
+    values: &[String],
+    client: Option<&str>,
+) -> Result<String, String> {
     if op == "start" {
         if !ports::suggest(&p.plan.ports)?.is_empty() {
             return Err("端口被占用，请应用新的推荐端口后再次确认。".into());
@@ -266,7 +280,7 @@ fn perform(dir: &Path, mut p: Project, op: &str, values: &[String]) -> Result<St
     if op == "logs" && !p.fields.is_empty() {
         return Ok("此项目含敏感变量，已隐藏容器原始日志。".into());
     }
-    docker::execute(dir, &p, op).map_err(|e| {
+    docker::execute_as(dir, &p, op, client).map_err(|e| {
         if e.contains("port is already allocated") || e.contains("ports are not available") {
             return "端口被占用，请刷新推荐。".into();
         }
@@ -277,6 +291,7 @@ fn perform(dir: &Path, mut p: Project, op: &str, values: &[String]) -> Result<St
         }
     })
 }
+#[cfg(feature = "desktop")]
 #[tauri::command]
 fn advise(
     state: State<'_, Library>,
@@ -324,6 +339,7 @@ fn advise(
     let moves = ports::suggest(&p.plan.ports)?;
     Ok((p, moves))
 }
+#[cfg(feature = "desktop")]
 #[tauri::command]
 fn open_local(state: State<'_, Library>, id: String, port: u16) -> Result<(), String> {
     let p = lookup(&state.dir, &id)?;
@@ -344,10 +360,16 @@ fn open_local(state: State<'_, Library>, id: String, port: u16) -> Result<(), St
     Ok(())
 }
 
+#[cfg(not(feature = "desktop"))]
+fn main() {}
+#[cfg(feature = "desktop")]
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            #[cfg(not(target_os = "linux"))]
             let dir = app.path().app_local_data_dir()?;
+            #[cfg(target_os = "linux")]
+            let dir = platform::directories()?.1;
             std::fs::create_dir_all(&dir)?;
             app.manage(Library {
                 dir,

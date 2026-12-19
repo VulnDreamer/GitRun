@@ -1,3 +1,4 @@
+# Local diagnostics only. Use SHA256SUMS.txt from the Release for distributed assets.
 # PowerShell 7 on Windows. This script does not install a certificate or change trust.
 [CmdletBinding(DefaultParameterSetName='Signed')]
 param(
@@ -117,4 +118,5 @@ $deliverables | ForEach-Object {
     (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($_)
 } | Set-Content -LiteralPath $sum -Encoding ascii
 Copy-Item -LiteralPath ($deliverables + $sum) -Destination $OutputDirectory -Force
+Write-Host "Local MSIX checks only. Use Release SHA256SUMS.txt for downloads."
 Get-Content -LiteralPath $sum

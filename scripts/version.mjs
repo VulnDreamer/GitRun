@@ -20,8 +20,7 @@ assert.ok(
     read("src/main.tsx").includes("v" + v),
 );
 assert.ok(
-  Number(read("android/AndroidManifest.xml").match(/versionCode="(\d+)"/)[1]) >
-    1,
+  Number(read("android/AndroidManifest.xml").match(/versionCode="(\d+)"/)[1]) === 3,
 );
 if (process.env.GITHUB_REF_TYPE === "tag")
   assert.equal(process.env.GITHUB_REF_NAME, "v" + v);
