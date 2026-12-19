@@ -117,6 +117,13 @@ mod tests {
         )
     }
     #[test]
+    fn fault_classes() {
+        assert_ne!(super::super::docker::MISSING, STOPPED);
+        assert_ne!(DENIED, STOPPED);
+        assert!(DENIED.contains("root"));
+        assert!(message("Desktop", io::ErrorKind::PermissionDenied).contains("Desktop"));
+    }
+    #[test]
     fn sockets() {
         for h in [
             "tcp://localhost:123",

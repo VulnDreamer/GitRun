@@ -8,11 +8,26 @@ GitRun 从公开 GitHub 仓库或本地 YAML 文件导入简单的 Compose 项�
 
 ![GitRun 桌面端管理本机 Nginx 示例](docs/desktop.png)
 
+## Linux 桌面端 · x86_64
+
+从[发布页](https://github.com/VulnDreamer/GitRun/releases)下载未签名的 AppImage 或 DEB，用统一的 SHA256SUMS.txt 核对文件。在 Ubuntu 24.04 构建，较旧的 glibc 可能不兼容。DEB 可用发行版的图形安装器打开，依赖 GTK 3、WebKitGTK 4.1 和 xdg-utils。桌面环境支持 FUSE 时，可执行以下命令运行 AppImage。
+
+```sh
+chmod +x GitRun_0.3.0_x86_64.AppImage
+./GitRun_0.3.0_x86_64.AppImage
+```
+
+请另行准备 [Docker Engine 和 Compose 插件](https://docs.docker.com/engine/install/)。显式 DOCKER_HOST 仅接受本机 Unix 路径。默认依次探测 /var/run/docker.sock、XDG_RUNTIME_DIR 下的 rootless socket（缺省使用 /run/user/UID）和 Desktop 用户 socket。Docker Desktop for Linux 未验证。只有独立版 docker-compose 时，须在环境检查页明确同意；v1 变量等语义可能不同。GitRun 不提权、不改组、不改 socket 或引擎配置。docker 组权限等效于 root，请先了解 [Docker 官方权限说明](https://docs.docker.com/engine/install/linux-postinstall/)。
+
+配置和数据分别使用 `$XDG_CONFIG_HOME/gitrun` 与 `$XDG_DATA_HOME/gitrun`，默认位于 `~/.config/gitrun` 和 `~/.local/share/gitrun`。迁移项目库前请关闭两端应用并备份目标数据，再复制 library.sqlite 及其 SQLite 配套文件。容器、卷和镜像仍留在原引擎。[验证范围与限制](docs/verification.md)
+
+本地构建所需系统库见 [Linux 工作流](.github/workflows/build.yml)。准备稳定版 Rust 与 Node 24 后运行 `npm ci`、`npm test` 和 `npm exec -- tauri build --bundles deb,appimage`。
+
 ## 用一分钟试跑 Nginx
 
-[Windows x64 MSIX 测试包](https://github.com/VulnDreamer/GitRun/releases/tag/v0.2.0) 面向 Windows 10 内部版本 19041 及以上，需要 WebView2。未做 MSIX 安装实测。此包使用自签名测试证书，Windows 需要信任该证书才能安装。请先用统一的 SHA256SUMS.txt核对安装包和公开 CER，再决定是否信任。希望保持系统信任设置不变时，请使用 EXE 安装包。详见[微软测试签名说明](https://learn.microsoft.com/zh-cn/windows/msix/package/create-certificate-package-signing)。
+[Windows x64 MSIX 测试包](https://github.com/VulnDreamer/GitRun/releases/tag/v0.3.0) 面向 Windows 10 内部版本 19041 及以上，需要 WebView2。未做 MSIX 安装实测。此包使用自签名测试证书，Windows 需要信任该证书才能安装。请先用统一的 SHA256SUMS.txt核对安装包和公开 CER，再决定是否信任。希望保持系统信任设置不变时，请使用 EXE 安装包。详见[微软测试签名说明](https://learn.microsoft.com/zh-cn/windows/msix/package/create-certificate-package-signing)。
 
-1. 在 Windows x64 上启动 Docker Desktop，使用本机 Linux 容器。打开 GitRun，进入「环境检查」确认引擎和 Compose 可用。
+1. 在 Linux 上启动本地 Docker Engine，或在 Windows x64 上启动使用 Linux 容器的 Docker Desktop。打开 GitRun，进入「环境检查」确认引擎和 Compose 可用。
 2. 在「项目库」点击 Nginx，或粘贴 `https://github.com/VulnDreamer/GitRun/tree/main/examples`，点击「分析项目」。
 3. 展开实际配置，确认镜像来源与命令。点击「保存并启动」。首次运行可能需要下载镜像。
 4. 等容器启动后访问 [本机 18880 端口](http://127.0.0.1:18880/)，再从「运行日志」查看请求记录。
@@ -85,7 +100,7 @@ npm run test:mobile
 ./android/build.ps1
 ```
 
-构建脚本调用 Android SDK 官方工具编译 Java 和网页资源，生成 `out/GitRun_0.2.0_android-test.apk`，并运行签名及对齐校验。首次运行会在用户目录的 `.android` 下创建本地测试密钥和密码文件，请保留在仓库外。自行构建和发布页的签名不同，不能直接覆盖安装。`test:mobile` 使用模拟网络响应和系统分享接口检查前端。
+构建脚本调用 Android SDK 官方工具编译 Java 和网页资源，生成 `out/GitRun_0.3.0_android-test.apk`，并运行签名及对齐校验。首次运行会在用户目录的 `.android` 下创建本地测试密钥和密码文件，请保留在仓库外。自行构建和发布页的签名不同，不能直接覆盖安装。`test:mobile` 使用模拟网络响应和系统分享接口检查前端。
 
 ## 参与贡献
 

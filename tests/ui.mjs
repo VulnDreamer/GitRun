@@ -98,19 +98,39 @@ try {
   await button("分析项目").click();
   await page.getByText(/缺少必填变量 TAG/).waitFor();
   await page.getByLabel("变量值 1").fill("alpine");
-  await page
-    .locator("input[multiple]")
-    .setInputFiles({
-      name: "web",
-      mimeType: "text/plain",
-      buffer: Buffer.from("X=demo"),
-    });
+  await page.locator("input[multiple]").setInputFiles({
+    name: "web",
+    mimeType: "text/plain",
+    buffer: Buffer.from("X=demo"),
+  });
   await page.getByLabel("相对路径").fill("config/web");
   await button("重新分析").click();
   await button("应用推荐端口").click();
   await page.getByText("127.0.0.1:18881", { exact: true }).waitFor();
   assert.equal(await button("保存并启动").isDisabled(), true);
   await button("取消").click();
+  await page.evaluate(() => {
+    const prev = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (k, a) =>
+      k === "status"
+        ? {
+            linux: true,
+            standalone: true,
+            compose: "docker-compose 1.29.2",
+            engine: "28",
+            endpoint: "rootless · unix:///run/user/1000/docker.sock",
+            states: {},
+            error: "",
+          }
+        : prev(k, a);
+  });
+  await page.getByRole("button", { name: "刷新", exact: true }).click();
+  await page.getByText(/需要确认独立版/).waitFor();
+  await page.locator("nav button").nth(2).click();
+  const opt = page.getByRole("checkbox");
+  assert.equal(await opt.isChecked(), false);
+  await opt.check();
+  await page.getByText(/建议升级到 Compose v2/).waitFor();
   assert.deepEqual(errors, []);
   console.log("PASS: offline messages, navigation, viewports 1180 / 740 / 390");
 } finally {

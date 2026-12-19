@@ -1,0 +1,30 @@
+GitHub Actions / Ubuntu 24.04 / native Docker Engine / 50479090505 job 155757054989
+2026-12-19T10:59:31.9551900Z Docker Compose version v2.38.2
+2026-12-19T11:00:21.4859221Z test platform::tests::portable_keys ... ok
+2026-12-19T11:00:21.4860263Z test platform::tests::xdg ... ok
+2026-12-19T11:00:21.4861637Z test platform::tests::sockets ... ok
+2026-12-19T11:00:21.4900926Z test result: ok. 15 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.01s
+2026-12-19T11:00:25.6715594Z simple1 gr-2b804d78025244f5 http://127.0.0.1:19900/ HTTP=true down=true None
+2026-12-19T11:00:26.4996542Z simple2 gr-09bd018686a448bd http://127.0.0.1:19901/ HTTP=true down=true None
+2026-12-19T11:00:27.3467368Z simple3 gr-67f1f1c2c43c41f2 http://127.0.0.1:19902/ HTTP=true down=true None
+2026-12-19T11:00:28.2068644Z simple4 gr-13db67f80bae43bf http://127.0.0.1:19903/ HTTP=true down=true None
+2026-12-19T11:00:29.0366803Z simple5 gr-a49bd51017654101 http://127.0.0.1:19904/ HTTP=true down=true None
+2026-12-19T11:00:29.8734257Z vars1 gr-df924e8db3a14445 http://127.0.0.1:8080/ HTTP=true down=true None
+2026-12-19T11:00:30.7200503Z vars2 gr-fa01a26c1dd44676 http://127.0.0.1:8081/ HTTP=true down=true None
+2026-12-19T11:00:31.5683172Z vars3 gr-a18027cfc8834209 http://127.0.0.1:19907/ HTTP=true down=true None
+2026-12-19T11:00:32.4032697Z vars4 gr-d1dfe4d5ad7441f0 http://127.0.0.1:19908/ HTTP=true down=true None
+2026-12-19T11:00:33.2486481Z vars5 gr-5f8f158c2f964222 http://127.0.0.1:19909/ HTTP=true down=true None
+2026-12-19T11:00:34.1671159Z files1 gr-157d5007f5274a30 http://127.0.0.1:19910/ HTTP=true down=true None
+2026-12-19T11:00:35.0133175Z files2 gr-386e2cbcfaa84cce http://127.0.0.1:19911/ HTTP=true down=true None
+2026-12-19T11:00:35.8691830Z files3 gr-f565647120b44cac http://127.0.0.1:19912/ HTTP=true down=true None
+2026-12-19T11:00:36.7182648Z files4 gr-1856a3b0f99a4011 http://127.0.0.1:19913/ HTTP=true down=true None
+2026-12-19T11:00:37.5630838Z files5 gr-d889c1d829634959 http://127.0.0.1:19914/ HTTP=true down=true None
+2026-12-19T11:00:38.5623379Z multi1 gr-f50539c746eb4c79 http://127.0.0.1:19915/ HTTP=true down=true None
+2026-12-19T11:00:39.5719485Z multi2 gr-ff5d154c5fcd48c1 http://127.0.0.1:19916/ HTTP=true down=true None
+2026-12-19T11:00:40.5534398Z multi3 gr-2b28ceb623394380 http://127.0.0.1:19917/ HTTP=true down=true None
+2026-12-19T11:00:41.5587545Z multi4 gr-169d3048ecf448bc http://127.0.0.1:19918/ HTTP=true down=true None
+2026-12-19T11:00:42.5739892Z multi5 gr-79c5f5bbbfbd4177 http://127.0.0.1:19919/ HTTP=true down=true None
+2026-12-19T11:00:43.4123352Z occupied1 gr-f022dd6390064997 http://127.0.0.1:18881/ HTTP=true down=true None
+2026-12-19T11:00:44.2588269Z occupied2 gr-c652e58ca4d441c8 http://127.0.0.1:18883/ HTTP=true down=true None
+2026-12-19T11:00:45.0916749Z occupied3 gr-c0376a111fe648a3 http://127.0.0.1:18885/ HTTP=true down=true None
+2026-12-19T11:00:45.0928438Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 23.47s

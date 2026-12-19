@@ -35,6 +35,8 @@ fn identifier(k: &str) -> bool {
             .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
         && k.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
+// These are portable, case-sensitive map keys, never OS paths. Reject Linux-valid backslashes,
+// colons and trailing dots to avoid changing the meaning when a snapshot moves to Windows.
 pub fn safe_path(s: &str) -> Result<&str, String> {
     let s = s.strip_prefix("./").unwrap_or(s);
     if s.len() > 200

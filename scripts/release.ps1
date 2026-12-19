@@ -20,18 +20,22 @@ $stage=Join-Path $work 'signed'
 $source=Join-Path $work 'candidates'
 New-Item -ItemType Directory -Path $stage,$source -Force | Out-Null
 gh run download $Run -R $repo -n gitrun-candidates -D $source
+gh run download $Run -R $repo -n linux-candidates -D $source
+if((Get-Content "$source/linux-commit.txt" -Raw).Trim() -ne $sha){throw "Wrong Linux artifact"}
 if((Get-Content "$source/commit.txt" -Raw).Trim() -ne $sha){throw 'Wrong artifact'}
 $base="GitRun_$($version)_x64"
 $exe="$base-setup.exe"
 $msix="$base.msix"
 $cer="$base.cer"
 $apk="GitRun_$($version)_android-test.apk"
-$files=@($exe,$msix,$cer,$apk)
+$linuxFiles=@("GitRun_$($version)_x86_64.AppImage","GitRun_$($version)_amd64.deb")
+$files=@($exe,$msix,$cer,$apk)+$linuxFiles
 $tools=Join-Path $Sdk 'build-tools\35.0.0'
 if($Mode -eq 'Sign'){
     if (!$KeyStore -or $Thumbprint -notmatch '^[0-9a-f]{40}$'){throw 'Supply a local keystore and certificate thumbprint.'}
     $cert=Get-Item -LiteralPath "Cert:\CurrentUser\My\$Thumbprint"
     if(!$cert.HasPrivateKey -or $cert.Subject -ne 'CN=VulnDreamer GitRun Test'){throw 'Wrong publisher'}
+    foreach($f in $linuxFiles){ Copy-Item -LiteralPath "$source/$f" -Destination $stage }
     Copy-Item -LiteralPath "$source/$exe" -Destination $stage
     Copy-Item -LiteralPath "$source/$base-unsigned.msix" -Destination "$stage/$msix"
     $kits=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10\bin'
@@ -56,6 +60,7 @@ foreach($name in $files){
     $expected=(Get-FileHash "$stage/$name").Hash.ToLowerInvariant()+"  $name"
     if(!(Get-Content "$stage/SHA256SUMS.txt").Contains($expected)){throw "Checksum mismatch $name"}
 }
+foreach($f in $linuxFiles){if((Get-FileHash "$stage/$f").Hash -ne (Get-FileHash "$source/$f").Hash){throw "Linux candidate mismatch: $f"}}
 if((Get-FileHash "$stage/$exe").Hash -ne (Get-FileHash "$source/$exe").Hash){throw 'NSIS mismatch'}
 if((Get-FileHash "$stage/$cer").Hash -ne '13e62153b212c066f97423f2d8f0f4c8062107bba53d727067db51df67c8f0f2'){throw 'Unrecognized MSIX certificate'}
 $signer=& "$tools\apksigner.bat" verify --print-certs "$stage/$apk"

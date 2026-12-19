@@ -129,7 +129,7 @@ struct Target {
     standalone: bool,
 }
 #[cfg(target_os = "linux")]
-const MISSING:&str="未找到可用的 Linux Docker CLI。请查看 Docker Engine 官方安装说明或发行版软件仓库，安装引擎和 Compose v2 插件。";
+pub(crate) const MISSING:&str="未找到可用的 Linux Docker CLI。请查看 Docker Engine 官方安装说明或发行版软件仓库，安装引擎和 Compose v2 插件。";
 #[cfg(target_os = "linux")]
 fn detect(dir: &Path) -> Result<Target, String> {
     let version = run(dir, &["--version"], "", 6).map_err(|_| MISSING)?;
@@ -263,6 +263,7 @@ pub fn args<'a>(id: &'a str, op: &str) -> Result<Vec<&'a str>, String> {
     Ok(a)
 }
 
+#[cfg(test)]
 pub fn execute(dir: &Path, p: &Project, op: &str) -> Result<String, String> {
     execute_as(dir, p, op, None)
 }

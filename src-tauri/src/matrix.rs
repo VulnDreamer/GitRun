@@ -165,3 +165,39 @@ fn real_matrix() {
     std::fs::remove_dir(dir).unwrap();
     assert!(failed.is_empty(), "{failed:?}");
 }
+
+// Windows-generated sanitized snapshot, checked on both CI hosts.
+fn portable_project(eol: &str) -> Project {
+    let yaml="services:\n  web:\n    image: nginx:${TAG}\n    ports: ['${PORT:-18880}:80']\n    env_file: ./team/web.vars\n    environment:\n      API_KEY: ${TOKEN}\n".replace('\n',eol);
+    let variables = inputs::Inputs {
+        files: std::collections::BTreeMap::from([
+            (
+                ".env".into(),
+                format!("TAG=alpine{eol}TOKEN=fake-fixture{eol}"),
+            ),
+            ("team/web.vars".into(), format!("MODE=demo{eol}LOG=quiet\n")),
+        ]),
+        ..Default::default()
+    };
+    let (mut p, _) =
+        make_project("portable".into(), "compose.yaml".into(), &yaml, &variables).unwrap();
+    let old = p.id.clone();
+    p.id = "gr-0000000000000300".into();
+    for command in p.commands.values_mut() {
+        *command = command.replace(&old, &p.id)
+    }
+    p
+}
+
+#[test]
+fn portable_snapshot() {
+    let win = portable_project("\r\n");
+    let linux = portable_project("\n");
+    assert_eq!(win.plan.digest, linux.plan.digest);
+    let serialized = serde_json::to_string(&win).unwrap();
+    assert!(!serialized.contains("fake-fixture"));
+    assert_eq!(win.fields.len(), 1);
+    let fixture = include_str!("../../tests/windows-snapshot.json").trim();
+    assert_eq!(serialized, fixture);
+    assert_eq!(decode(fixture).unwrap().plan.digest, linux.plan.digest);
+}
