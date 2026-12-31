@@ -1,3 +1,4 @@
+import { tr } from "./language";
 import { useRef, useState } from "react";
 import { FilePlus2, X, Download } from "lucide-react";
 
@@ -12,7 +13,12 @@ export function options(v: Variables, acknowledged: boolean) {
   for (const f of v.linked) {
     const path = f.path.replace(/^\.\//, "");
     if (!path || path in files)
-      throw Error("请检查环境文件路径，不能重复或留空。");
+      throw Error(
+        tr(
+          "请检查环境文件路径，不能重复或留空。",
+          "Check paths for empty or duplicate entries.",
+        ),
+      );
     files[path] = f.text;
   }
   const pairs = v.pairs.filter(([k, x]) => k || x);
@@ -21,9 +27,14 @@ export function options(v: Variables, acknowledged: boolean) {
       ([k, x]) => !/^[_A-Za-z][_A-Za-z0-9]*$/.test(k) || /[\r\n]/.test(x),
     )
   )
-    throw Error("请检查变量名和值。每行填写一个变量。");
+    throw Error(
+      tr(
+        "请检查变量名和值。每行填写一个变量。",
+        "Check variable names and values, one per row.",
+      ),
+    );
   if (new Set(pairs.map((p) => p[0])).size !== pairs.length)
-    throw Error("项目变量名不能重复。");
+    throw Error(tr("项目变量名不能重复。", "Duplicate variable name."));
   return {
     vars: pairs.map((p) => p.join("=")).join("\n"),
     files,
@@ -52,7 +63,12 @@ export function VariablesPanel({
         files.length + value.linked.length > 32 ||
         files.reduce((n, x) => n + x.size, 0) > 192 * 1024
       )
-        throw Error("文件过大，最多 32 个，合计 192 KiB。");
+        throw Error(
+          tr(
+            "文件过大，最多 32 个，合计 192 KiB。",
+            "Maximum 32 files, 192 KiB total.",
+          ),
+        );
       update([
         ...value.linked,
         ...(await Promise.all(
@@ -73,10 +89,13 @@ export function VariablesPanel({
   function download() {
     try {
       const text = options(value, true).vars;
-      if (!text) throw Error("请先填写变量。");
+      if (!text) throw Error(tr("请先填写变量。", "Enter variables first."));
       if (
         !confirm(
-          "将下载含表单原值的明文 .env 文件，不包含关联文件。请确保没有真实密钥。",
+          tr(
+            "将下载含表单原值的明文 .env 文件，不包含关联文件。请确保没有真实密钥。",
+            "Download plain text values excluding linked files. Avoid real credentials.",
+          ),
         )
       )
         return;
@@ -94,13 +113,15 @@ export function VariablesPanel({
   return (
     <fieldset disabled={disabled} className="variables">
       <p>
-        仅本次导入使用。手填值优先于选中的
-        .env，不读取系统变量。留空值表示已设置为空，删除整行表示未设置。
+        {tr(
+          "仅本次导入使用。手填值优先于选中的\n        .env，不读取系统变量。留空值表示已设置为空，删除整行表示未设置。",
+          "For this import only. Form entries override the selected file. Empty values count as set. Delete the row to unset.",
+        )}
       </p>
       {value.pairs.map(([k, x], i) => (
         <div key={i} className="pair">
           <input
-            aria-label={"变量名 " + (i + 1)}
+            aria-label={tr("变量名 ", "Variable ") + (i + 1)}
             placeholder="PORT"
             value={k}
             onChange={(e) =>
@@ -110,7 +131,7 @@ export function VariablesPanel({
             }
           />
           <input
-            aria-label={"变量值 " + (i + 1)}
+            aria-label={tr("变量值 ", "Value ") + (i + 1)}
             type={
               /pass|key|secret|token|auth|credential|private|database_url|dsn/i.test(
                 k,
@@ -119,7 +140,7 @@ export function VariablesPanel({
                 : "text"
             }
             autoComplete="off"
-            placeholder="变量值"
+            placeholder={tr("变量值", "Value ")}
             value={x}
             onChange={(e) =>
               edit(
@@ -128,7 +149,7 @@ export function VariablesPanel({
             }
           />
           <button
-            aria-label="删除变量"
+            aria-label={tr("删除变量", "Remove variable")}
             onClick={() => edit(value.pairs.filter((_, j) => i !== j))}
           >
             <X size={16} />
@@ -140,15 +161,15 @@ export function VariablesPanel({
           className="link"
           onClick={() => edit([...value.pairs, ["", ""]])}
         >
-          ＋ 添加变量
+          {tr("＋ 添加变量", "＋ Add variable")}
         </button>
         <button onClick={() => picker.current?.click()}>
           <FilePlus2 size={15} />
-          关联环境文件
+          {tr("关联环境文件", "Link file")}
         </button>
         <button onClick={download}>
           <Download size={15} />
-          生成 .env
+          {tr("生成 .env", "Generate .env")}
         </button>
       </div>
       <input
@@ -165,7 +186,7 @@ export function VariablesPanel({
         <div key={i} className="pair">
           <span>{f.name}</span>
           <input
-            aria-label="相对路径"
+            aria-label={tr("相对路径", "Relative path")}
             value={f.path}
             onChange={(e) =>
               update(
@@ -176,7 +197,7 @@ export function VariablesPanel({
             }
           />
           <button
-            aria-label="解除关联"
+            aria-label={tr("解除关联", "Unlink")}
             onClick={() => update(value.linked.filter((_, j) => i !== j))}
           >
             <X size={16} />
@@ -184,13 +205,15 @@ export function VariablesPanel({
         </div>
       ))}
       <p>
-        仅选择可信文件。服务 env_file 可在关联后填写相对路径，如
-        config/web.env。普通值随快照明文保存。
+        {tr(
+          "仅选择可信文件。服务 env_file 可在关联后填写相对路径，如\n        config/web.env。普通值随快照明文保存。",
+          "Use trusted files only. Assign relative paths to service files. Ordinary values are stored in plain text.",
+        )}
       </p>
       {warning && <div role="alert">{warning}</div>}
       {retry && (
         <button className="primary" onClick={retry}>
-          重新分析
+          {tr("重新分析", "Analyze again")}
         </button>
       )}
     </fieldset>

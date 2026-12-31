@@ -1,3 +1,4 @@
+import { tr, Language } from "./language";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -16,6 +17,7 @@ import {
   LayoutGrid,
   LoaderCircle,
   MonitorCog,
+  Activity,
   Play,
   Plus,
   RefreshCw,
@@ -34,7 +36,7 @@ import { Logo, Mark, Stack } from "./Art";
 import "./main.css";
 
 import { VariablesPanel, options, emptyVariables } from "./Variables";
-type Project = {
+export type Project = {
   fields: [string, string][];
   events: string[];
   id: string;
@@ -50,7 +52,17 @@ type Project = {
     count: number;
   };
 };
-type Health = {
+export type Health = {
+  metrics?: Record<
+    string,
+    {
+      cpu: number;
+      memory: number;
+      containers: number;
+      network?: number[];
+      disk?: number[];
+    }
+  >;
   linux?: boolean;
   standalone?: boolean;
   compose: string;
@@ -59,32 +71,34 @@ type Health = {
   error: string;
   states: Record<string, string>;
 };
-type View = "library" | "logs" | "health" | "guide";
+import { Operations } from "./Operations";
+type View = "operations" | "library" | "logs" | "health" | "guide";
 type Mode = "draft" | "details" | "start" | "stop" | "down";
 const nav = [
-  ["library", "项目库", LayoutGrid],
-  ["logs", "运行日志", Terminal],
-  ["health", "环境检查", MonitorCog],
-  ["guide", "使用指南", CircleHelp],
+  ["library", tr("项目库", "Library"), LayoutGrid],
+  ["operations", tr("运行中心", "Operations"), Activity],
+  ["logs", tr("运行日志", "Logs"), Terminal],
+  ["health", tr("环境检查", "Environment"), MonitorCog],
+  ["guide", tr("使用指南", "Guide"), CircleHelp],
 ] as const;
 const labels: Record<string, string> = {
-  ready: "待启动",
-  stopped: "已停止",
-  running: "运行中",
-  partial: "需检查",
-  unknown: "状态未知",
+  ready: tr("待启动", "Ready"),
+  stopped: tr("已停止", "Stopped"),
+  running: tr("运行中", "Running"),
+  partial: tr("需检查", "Check"),
+  unknown: tr("状态未知", "Unknown"),
 };
 const templates = [
-  ["nginx", "Nginx", "静态网页服务器", "18880"],
-  ["redis", "Redis", "键值数据库", "16379"],
-  ["whoami", "Whoami", "查看 HTTP 请求", "18881"],
+  ["nginx", "Nginx", tr("静态网页服务器", "Static web server"), "18880"],
+  ["redis", "Redis", tr("键值数据库", "Key-value store"), "16379"],
+  ["whoami", "Whoami", tr("查看 HTTP 请求", "HTTP request viewer"), "18881"],
 ];
 const prompts = {
-  draft: "检查项目",
-  details: "项目详情",
-  start: "确认启动",
-  stop: "确认停止",
-  down: "移除项目",
+  draft: tr("检查项目", "Review project"),
+  details: tr("项目详情", "Project details"),
+  start: tr("确认启动", "Confirm start"),
+  stop: tr("确认停止", "Confirm stop"),
+  down: tr("移除项目", "Remove project"),
 };
 
 function App() {
@@ -111,7 +125,7 @@ function App() {
   const seq = useRef(0);
   async function advise(p: Project, mode: Mode, apply = false) {
     const version = ++seq.current;
-    if (apply) setBusy("正在更新端口…");
+    if (apply) setBusy(tr("正在更新端口…", "Updating ports…"));
     try {
       const [project, m] = await invoke<[Project, Record<string, number>]>(
         "advise",
@@ -189,23 +203,38 @@ function App() {
   async function logs() {
     if (!current) return;
     if (health?.standalone && consent !== health.compose) {
-      setLog("请在环境检查中确认独立版 Compose。");
+      setLog(
+        tr(
+          "请在环境检查中确认独立版 Compose。",
+          "Confirm standalone Compose in Environment.",
+        ),
+      );
       return;
     }
     const rid = ++logId.current;
-    setLog("正在读取日志…");
+    setLog(tr("正在读取日志…", "Loading logs…"));
     try {
       const value = await run(current, "logs");
       if (rid === logId.current)
         setLog(
           [
             ...(current.events || []),
-            value || "暂无输出。启动项目或访问服务后再刷新。",
+            value ||
+              tr(
+                "暂无输出。启动项目或访问服务后再刷新。",
+                "No output yet. Start the project or access a service and refresh.",
+              ),
           ].join("\n"),
         );
     } catch (e) {
       if (rid === logId.current)
-        setLog([...(current.events || []), "读取失败", String(e)].join("\n"));
+        setLog(
+          [
+            ...(current.events || []),
+            tr("读取失败", "Read failed"),
+            String(e),
+          ].join("\n"),
+        );
     }
   }
   useEffect(() => {
@@ -241,10 +270,15 @@ function App() {
   ) {
     if (busy || modal) return;
     if (!value.trim()) {
-      setError("请先粘贴 GitHub 地址，或选择本地 Compose 文件。");
+      setError(
+        tr(
+          "请先粘贴 GitHub 地址，或选择本地 Compose 文件。",
+          "Paste a GitHub URL or select a local Compose file.",
+        ),
+      );
       return;
     }
-    setBusy("正在分析配置…");
+    setBusy(tr("正在分析配置…", "Analyzing…"));
     setError("");
     try {
       const opt = options(kind === "example" ? emptyVariables() : vars, again);
@@ -284,7 +318,12 @@ function App() {
   async function readFile(file?: File) {
     if (!file) return;
     if (!/^[^.].*\.ya?ml$/.test(file.name) || file.size > 192 * 1024) {
-      setError("请选择不超过 192 KiB 的 .yaml 或 .yml 文件。");
+      setError(
+        tr(
+          "请选择不超过 192 KiB 的 .yaml 或 .yml 文件。",
+          "Select a YAML file up to 192 KiB.",
+        ),
+      );
       return;
     }
     try {
@@ -296,7 +335,12 @@ function App() {
         ),
       );
     } catch {
-      setError("无法读取文件，请检查是否为 UTF-8 编码。");
+      setError(
+        tr(
+          "无法读取文件，请检查是否为 UTF-8 编码。",
+          "Check the UTF-8 encoding.",
+        ),
+      );
     }
   }
   const run = (p: Project, op: string) =>
@@ -312,10 +356,13 @@ function App() {
     setError("");
     setBusy(
       {
-        save: "正在保存…",
-        start: "正在启动，首次拉取镜像可能需要几分钟…",
-        stop: "正在停止…",
-        down: "正在移除…",
+        save: tr("正在保存…", "Saving…"),
+        start: tr(
+          "正在启动，首次拉取镜像可能需要几分钟…",
+          "Starting. The first image pull can take several minutes.",
+        ),
+        stop: tr("正在停止…", "Stopping…"),
+        down: tr("正在移除…", "Removing…"),
       }[action],
     );
     let p = modal.p;
@@ -334,10 +381,16 @@ function App() {
       if (action !== "save") await run(p, action);
       setToast(
         {
-          save: "项目已加入项目库",
-          start: "已发送启动命令，请查看容器状态",
-          stop: "项目已停止",
-          down: "项目已移除，未删除数据卷",
+          save: tr("项目已加入项目库", "Added to library"),
+          start: tr(
+            "已发送启动命令，请查看容器状态",
+            "Start requested. Check container status.",
+          ),
+          stop: tr("项目已停止", "Project stopped"),
+          down: tr(
+            "项目已移除，未删除数据卷",
+            "Project removed. Volumes retained.",
+          ),
         }[action],
       );
       setModal(undefined);
@@ -359,11 +412,14 @@ function App() {
         ))}
         {!modal && error.includes("未找到 Compose") && (
           <button className="link" onClick={() => analyze("example", "nginx")}>
-            体验 Nginx 示例 →
+            {tr("体验 Nginx 示例 →", "Try Nginx →")}
           </button>
         )}
       </span>
-      <button aria-label="关闭提示" onClick={() => setError("")}>
+      <button
+        aria-label={tr("关闭提示", "Dismiss")}
+        onClick={() => setError("")}
+      >
         <X size={15} />
       </button>
     </div>
@@ -372,8 +428,13 @@ function App() {
     <div className="empty">
       <FolderGit2 size={25} />
       <div>
-        <strong>项目库还是空的</strong>
-        <p>从 GitHub 导入项目，或选择下方示例体验完整流程。</p>
+        <strong>{tr("项目库还是空的", "Your library is empty")}</strong>
+        <p>
+          {tr(
+            "从 GitHub 导入项目，或选择下方示例体验完整流程。",
+            "Import from GitHub or try an example below.",
+          )}
+        </p>
       </div>
     </div>
   );
@@ -392,7 +453,7 @@ function App() {
           <Logo />
           GitRun
         </div>
-        <small>工作区</small>
+        <small>{tr("工作区", "Workspace")}</small>
         <nav>
           {nav.map(([v, label, Icon]) => (
             <button
@@ -413,16 +474,16 @@ function App() {
               Docker Engine
               <em>
                 {connected
-                  ? "已连接 · " + health?.engine
+                  ? tr("已连接 · ", "Connected · ") + health?.engine
                   : health
-                    ? "未连接"
-                    : "正在检查…"}
+                    ? tr("未连接", "Offline")
+                    : tr("正在检查…", "Checking…")}
               </em>
             </span>
             <ChevronRight size={15} />
           </button>
           <div className="version">
-            <span>GitRun</span>v0.3.0
+            <span>GitRun</span>v0.4.0
           </div>
         </div>
       </aside>
@@ -430,23 +491,24 @@ function App() {
         <header>
           <h1>{nav.find((n) => n[0] === view)?.[1]}</h1>
           <div className="tools">
+            <Language />
             {view === "library" && (
               <>
                 <span className="counter">
                   <span className={"dot " + (connected ? "on" : "")} />
                   {connected
-                    ? running + " 个运行中"
+                    ? running + tr(" 个运行中", " running")
                     : health
-                      ? "Docker 未连接"
-                      : "正在检查环境"}
+                      ? tr("Docker 未连接", "Docker offline")
+                      : tr("正在检查环境", "Checking Docker")}
                 </span>
                 <i />
               </>
             )}
             <button
               className="icon"
-              title="刷新"
-              aria-label="刷新"
+              title={tr("刷新", "Refresh")}
+              aria-label={tr("刷新", "Refresh")}
               disabled={checking}
               onClick={() => {
                 setError("");
@@ -463,12 +525,20 @@ function App() {
                 onClick={() => picker.current?.click()}
               >
                 <FolderOpen size={17} />
-                导入文件
+                {tr("导入文件", "Import file")}
               </button>
             )}
           </div>
         </header>
         <div className="body">
+          {view === "operations" && (
+            <Operations
+              projects={projects}
+              health={health}
+              refresh={refresh}
+              open={(p) => show(p, "details")}
+            />
+          )}
           {view === "library" && (
             <>
               <section
@@ -486,8 +556,15 @@ function App() {
               >
                 <Stack />
                 <div className="heroText">
-                  <h2>从 GitHub 运行项目</h2>
-                  <p>粘贴公开仓库地址，检查 Compose 配置后在本机启动。</p>
+                  <h2>
+                    {tr("从 GitHub 运行项目", "Run projects from GitHub")}
+                  </h2>
+                  <p>
+                    {tr(
+                      "粘贴公开仓库地址，检查 Compose 配置后在本机启动。",
+                      "Review a public Compose project before running it locally.",
+                    )}
+                  </p>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -496,7 +573,7 @@ function App() {
                   >
                     <Github size={20} />
                     <input
-                      aria-label="GitHub 地址"
+                      aria-label={tr("GitHub 地址", "GitHub URL")}
                       autoComplete="off"
                       spellCheck="false"
                       placeholder="https://github.com/owner/repo"
@@ -512,11 +589,11 @@ function App() {
                       {busy && !modal ? (
                         <>
                           <LoaderCircle size={16} className="spin" />
-                          分析中
+                          {tr("分析中", "Analyzing")}
                         </>
                       ) : (
                         <>
-                          分析项目
+                          {tr("分析项目", "Analyze")}
                           <ArrowRight size={16} />
                         </>
                       )}
@@ -524,7 +601,10 @@ function App() {
                   </form>
                   <div className="caption">
                     <FileCode2 size={14} />
-                    也可拖入本地 compose.yaml 文件
+                    {tr(
+                      "也可拖入本地 compose.yaml 文件",
+                      "Or drop a local compose.yaml file",
+                    )}
                   </div>
                   <input
                     type="file"
@@ -541,7 +621,8 @@ function App() {
               <div className="varPanel">
                 <button onClick={() => setPanel(!panel)} aria-expanded={panel}>
                   <FileCode2 size={16} />
-                  项目变量与环境文件 {panel ? "−" : "＋"}
+                  {tr("项目变量与环境文件", "Variables and files")}
+                  {panel ? "−" : "＋"}
                 </button>
                 {panel && (
                   <button
@@ -553,7 +634,7 @@ function App() {
                       setError("");
                     }}
                   >
-                    清空
+                    {tr("清空", "Clear")}
                   </button>
                 )}
                 {panel && (
@@ -570,14 +651,21 @@ function App() {
                 <button className="offline" onClick={() => go("health")}>
                   <CircleAlert size={16} />
                   {health?.standalone && !health.error
-                    ? "需要确认独立版 Compose。"
-                    : "暂时无法连接 Docker，仍可分析和保存项目。"}
-                  <b>查看原因 →</b>
+                    ? tr(
+                        "需要确认独立版 Compose。",
+                        "Confirm standalone Compose.",
+                      )
+                    : tr(
+                        "暂时无法连接 Docker，仍可分析和保存项目。",
+                        "Docker unavailable. Import and save still work.",
+                      )}
+                  <b>{tr("查看原因 →", "Details →")}</b>
                 </button>
               )}
               <div className="sectionTitle">
                 <h2>
-                  我的项目 <span>{projects.length}</span>
+                  {tr("我的项目", "My projects")}
+                  <span>{projects.length}</span>
                 </h2>
                 {!!projects.length && (
                   <div className="tools">
@@ -585,13 +673,13 @@ function App() {
                       className={"filter " + (active ? "highlight" : "")}
                       onClick={() => setActive(!active)}
                     >
-                      仅运行中
+                      {tr("仅运行中", "Running only")}
                     </button>
                     <label className="search">
                       <Search size={15} />
                       <input
-                        placeholder="搜索项目"
-                        aria-label="搜索项目"
+                        placeholder={tr("搜索项目", "Search projects")}
+                        aria-label={tr("搜索项目", "Search projects")}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                       />
@@ -603,7 +691,7 @@ function App() {
                 empty
               ) : !filtered.length ? (
                 <div className="empty">
-                  没有匹配的项目。
+                  {tr("没有匹配的项目。", "No matching projects.")}
                   <button
                     className="link"
                     onClick={() => {
@@ -611,7 +699,7 @@ function App() {
                       setActive(false);
                     }}
                   >
-                    清空筛选
+                    {tr("清空筛选", "Clear filters")}
                   </button>
                 </div>
               ) : (
@@ -643,7 +731,12 @@ function App() {
                             <button
                               disabled={st !== "running"}
                               key={port}
-                              title={"使用 HTTP 打开 127.0.0.1:" + port}
+                              title={
+                                tr(
+                                  "使用 HTTP 打开 127.0.0.1:",
+                                  "Open via HTTP at 127.0.0.1:",
+                                ) + port
+                              }
                               onClick={() =>
                                 invoke("open_local", {
                                   id: item.id,
@@ -668,12 +761,12 @@ function App() {
                             ) : (
                               <Play size={14} />
                             )}
-                            {running ? "停止" : "启动"}
+                            {running ? tr("停止", "Stop") : tr("启动", "Start")}
                           </button>
                           <button
                             className="icon"
-                            title="查看日志"
-                            aria-label={"日志 " + item.name}
+                            title={tr("查看日志", "View logs")}
+                            aria-label={tr("日志 ", "Logs ") + item.name}
                             onClick={() => {
                               select(item.id);
                               go("logs");
@@ -683,8 +776,8 @@ function App() {
                           </button>
                           <button
                             className="icon"
-                            title="详情与移除"
-                            aria-label={"详情 " + item.name}
+                            title={tr("详情与移除", "Details and removal")}
+                            aria-label={tr("详情 ", "Details ") + item.name}
                             onClick={() => show(item, "details")}
                           >
                             <ChevronRight size={18} />
@@ -696,8 +789,13 @@ function App() {
                 </div>
               )}
               <div className="sectionTitle">
-                <h2>快速体验</h2>
-                <span className="muted">内置示例 · 需确认后启动</span>
+                <h2>{tr("快速体验", "Quick start")}</h2>
+                <span className="muted">
+                  {tr(
+                    "内置示例 · 需确认后启动",
+                    "Examples · Confirmation required",
+                  )}
+                </span>
               </div>
               <div className="examples">
                 {templates.map(([key, name, desc, port]) => (
@@ -725,10 +823,16 @@ function App() {
               {!current ? (
                 <>
                   <div className="panel">
-                    <h2>暂无日志</h2>
-                    <p>先保存一个项目，再回到这里查看最近的容器输出。</p>
+                    <h2>{tr("暂无日志", "No logs")}</h2>
+                    <p>
+                      {tr(
+                        "先保存一个项目，再回到这里查看最近的容器输出。",
+                        "Save a project first.",
+                      )}
+                    </p>
+
                     <button className="primary" onClick={() => go("library")}>
-                      前往项目库
+                      {tr("前往项目库", "Go to library")}
                     </button>
                   </div>
                 </>
@@ -737,7 +841,7 @@ function App() {
                   <div className="logbar">
                     <select
                       value={current.id}
-                      aria-label="选择项目"
+                      aria-label={tr("选择项目", "Choose project")}
                       onChange={(e) => select(e.target.value)}
                     >
                       {projects.map((row) => (
@@ -746,10 +850,15 @@ function App() {
                         </option>
                       ))}
                     </select>
-                    <span>每个容器最近 150 行</span>
+                    <span>
+                      {tr(
+                        "每个容器最近 150 行",
+                        "Last 150 lines per container",
+                      )}
+                    </span>
                     <button onClick={logs}>
                       <RefreshCw size={16} />
-                      读取日志
+                      {tr("读取日志", "Read logs")}
                     </button>
                   </div>
                   <pre>{log}</pre>
@@ -759,14 +868,20 @@ function App() {
           )}
           {view === "health" && (
             <section className="panel">
-              <h2>本地运行环境</h2>
+              <h2>{tr("本地运行环境", "Local environment")}</h2>
               <p>
                 {health?.linux
-                  ? "仅连接本机 Unix socket。请确认 Docker Engine 和 Compose 已就绪。"
-                  : "GitRun 使用当前 Docker 上下文。请启动 Docker Desktop，并切换到本机 Linux 容器。"}
+                  ? tr(
+                      "仅连接本机 Unix socket。请确认 Docker Engine 和 Compose 已就绪。",
+                      "Check the local Unix socket, Engine and Compose.",
+                    )
+                  : tr(
+                      "GitRun 使用当前 Docker 上下文。请启动 Docker Desktop，并切换到本机 Linux 容器。",
+                      "Start Docker Desktop and select local Linux containers.",
+                    )}
               </p>
               {[
-                [HardDrive, "本机连接", health?.endpoint],
+                [HardDrive, tr("本机连接", "Local endpoint"), health?.endpoint],
                 [Container, "Docker Engine", health?.engine],
                 [ClipboardList, "Docker Compose", health?.compose],
               ].map(([I, label, v]) => {
@@ -776,7 +891,12 @@ function App() {
                     <Icon size={19} />
                     {String(label)}
                     <code>
-                      {String(v || (checking ? "检查中…" : "未检测到"))}
+                      {String(
+                        v ||
+                          (checking
+                            ? tr("检查中…", "Checking…")
+                            : tr("未检测到", "Not found")),
+                      )}
                     </code>
                     {v ? (
                       <CircleCheck color="#078561" size={18} />
@@ -796,45 +916,64 @@ function App() {
                         setConsent(e.target.checked ? health.compose : "")
                       }
                     />{" "}
-                    使用独立版 {health.compose}。旧版 v1
-                    的变量和镜像拉取行为可能不同，建议升级到 Compose v2
-                    插件。仅本次会话有效。
+                    {tr("使用独立版", "Use standalone ")}
+                    {health.compose}
+                    {tr(
+                      "。旧版 v1\r\n                    的变量和镜像拉取行为可能不同，建议升级到 Compose v2\r\n                    插件。仅本次会话有效。",
+                      ". Compose v1 may handle variables and image pulls differently. Prefer v2. Applies for this session only.",
+                    )}
                   </label>
                 </div>
               )}
               {health?.error && <pre className="issue">{health.error}</pre>}
               <button className="primary" disabled={checking} onClick={refresh}>
                 <RefreshCw size={15} className={checking ? "spin" : ""} />
-                重新检查
+                {tr("重新检查", "Check again")}
               </button>
             </section>
           )}
           {view === "guide" && (
             <section className="panel guide">
-              <h2>第一次使用 GitRun</h2>
-              <h3>01　启动 Docker 引擎</h3>
+              <h2>{tr("第一次使用 GitRun", "Getting started")}</h2>
+              <h3>{tr("01　启动 Docker 引擎", "01 Start Docker")}</h3>
               <p>
-                到环境检查页确认本机引擎和 Compose 都可用。没有 Docker
-                时仍可导入和预览配置。
+                {tr(
+                  "到环境检查页确认本机引擎和 Compose 都可用。没有 Docker\r\n                时仍可导入和预览配置。",
+                  "Verify Docker Engine and Compose. You can preview projects without Docker.",
+                )}
               </p>
-              <h3>02　选择来源</h3>
+              <h3>{tr("02　选择来源", "02 Choose source")}</h3>
               <p>
-                在项目库选择 Nginx 即可试跑。也可以粘贴公开 GitHub
-                仓库、子目录或 YAML 文件页面的链接，或拖入一份本地
-                YAML。仓库根目录会依次尝试 compose.yaml、compose.yml 和
-                docker-compose 的两个同名扩展格式。
+                {tr(
+                  "在项目库选择 Nginx 即可试跑。也可以粘贴公开 GitHub\r\n                仓库、子目录或 YAML 文件页面的链接，或拖入一份本地\r\n                YAML。仓库根目录会依次尝试 compose.yaml、compose.yml 和\r\n                docker-compose 的两个同名扩展格式。",
+                  "Try Nginx, paste a public repository, folder or file URL, or drop a local Compose file.",
+                )}
               </p>
-              <h3>03　核对后再运行</h3>
+              <h3>{tr("03　核对后再运行", "03 Review before starting")}</h3>
               <p>
-                仅导入使用现成镜像的简单项目。支持手动关联环境文件和填写项目变量，暂不支持源码构建和主机目录。请核对镜像、命令、端口与明文配置，只运行可信项目。容器可以访问网络。
+                {tr(
+                  "仅导入使用现成镜像的简单项目。支持手动关联环境文件和填写项目变量，暂不支持源码构建和主机目录。请核对镜像、命令、端口与明文配置，只运行可信项目。容器可以访问网络。",
+                  "Use trusted prebuilt images. Review commands, ports and plain text values. Containers can access the network. Source builds and host mounts are unsupported.",
+                )}
               </p>
-              <h3>04　访问并管理</h3>
+              <h3>{tr("04　访问并管理", "04 Manage services")}</h3>
               <p>
-                运行中仅代表容器已启动。Web 服务准备好后点击端口，可用 HTTP
-                打开本机地址。数据库端口请使用相应客户端。关闭窗口不会停止容器。项目详情中可以移除容器和网络，数据卷及镜像会保留。
+                {tr(
+                  "运行中仅代表容器已启动。Web 服务准备好后点击端口，可用 HTTP\r\n                打开本机地址。数据库端口请使用相应客户端。关闭窗口不会停止容器。项目详情中可以移除容器和网络，数据卷及镜像会保留。",
+                  "Running does not mean ready. Open web ports with HTTP and databases with their clients. Closing the window leaves containers running. Removal keeps images and volumes.",
+                )}
+              </p>
+              <h3>
+                {tr("05　运行中心与版本管理", "05 Operations and backups")}
+              </h3>
+              <p>
+                {tr(
+                  "点击运行中心查看 CPU 和内存。导入新的 Compose\r\n                文件后，确认差异再切换。回滚配置不会回滚数据。请先停止相关容器再备份命名卷，恢复会创建独立项目。请在移除项目之前处理历史备份。",
+                  "Check resource usage, compare configuration and stop services before copying volumes. Restoring creates a separate project. Export backups before removal.",
+                )}
               </p>
               <button className="primary" onClick={() => go("library")}>
-                返回项目库
+                {tr("返回项目库", "Back to library")}
                 <ArrowRight size={16} />
               </button>
             </section>
@@ -854,7 +993,7 @@ function App() {
               <h2>{prompts[mode]}</h2>
               <button
                 className="icon"
-                aria-label="关闭"
+                aria-label={tr("关闭", "Close")}
                 disabled={!!busy}
                 onClick={dismiss}
               >
@@ -864,7 +1003,7 @@ function App() {
             <div className="dialogBody">
               {mode === "draft" ? (
                 <label className="name">
-                  项目名称
+                  {tr("项目名称", "Project name")}
                   <input
                     maxLength={64}
                     value={title}
@@ -876,24 +1015,33 @@ function App() {
               )}
               <p className="source">{p.origin}</p>
               {mode === "stop" ? (
-                <p>停止此项目的容器。配置与数据仍会保留，可以稍后重新启动。</p>
+                <p>
+                  {tr(
+                    "停止此项目的容器。配置与数据仍会保留，可以稍后重新启动。",
+                    "Stop containers and retain configuration and data.",
+                  )}
+                </p>
               ) : mode === "down" ? (
                 <div className="warning">
                   <Trash2 size={17} />
-                  将停止并移除此项目的容器、网络和项目记录。容器可写层中的数据会丢失。保留镜像和数据卷。
+                  {tr(
+                    "将停止并移除此项目的容器、网络和项目记录。容器可写层中的数据会丢失。保留镜像和数据卷。",
+                    "Remove containers, networks and project record. Writable container layers are lost. Volumes and images are retained.",
+                  )}
                 </div>
               ) : (
                 <>
                   <div className="facts">
                     <div>
-                      镜像<b>{p.plan.images.join(" · ")}</b>
+                      {tr("镜像", "Images")}
+                      <b>{p.plan.images.join(" · ")}</b>
                     </div>
                     <div>
-                      本机端口
+                      {tr("本机端口", "Local ports")}
                       <b>
                         {p.plan.ports
                           .map((x) => "127.0.0.1:" + x)
-                          .join(" · ") || "无"}
+                          .join(" · ") || tr("无", "None")}
                       </b>
                     </div>
                   </div>
@@ -904,7 +1052,7 @@ function App() {
                   ))}
                   {mode !== "details" && Object.keys(moves).length > 0 && (
                     <section className="portBox">
-                      <b>端口已占用</b>
+                      <b>{tr("端口已占用", "Port busy")}</b>
                       {Object.entries(moves).map(([a, b]) => (
                         <p key={a}>
                           127.0.0.1:{a} → 127.0.0.1:{b}
@@ -916,11 +1064,11 @@ function App() {
                         onClick={() => advise(p, mode, true)}
                       >
                         {mode === "draft"
-                          ? "应用推荐端口"
-                          : "应用并保存推荐端口"}
+                          ? tr("应用推荐端口", "Use suggested ports")
+                          : tr("应用并保存推荐端口", "Save new ports")}
                       </button>
                       <button disabled={!!busy} onClick={() => advise(p, mode)}>
-                        刷新推荐
+                        {tr("刷新推荐", "Refresh ports")}
                       </button>
                     </section>
                   )}
@@ -931,7 +1079,10 @@ function App() {
                         <input
                           autoComplete="off"
                           type="password"
-                          placeholder="重新填写，值可为空"
+                          placeholder={tr(
+                            "重新填写，值可为空",
+                            "Enter again, may be empty",
+                          )}
                           value={secrets[i] ?? ""}
                           onChange={(e) =>
                             setSecrets(
@@ -946,7 +1097,10 @@ function App() {
                   <div className="notice">
                     <ShieldCheck size={18} />
                     <div>
-                      仅对本机开放端口。镜像可执行代码并访问网络，请确认来源可信。
+                      {tr(
+                        "仅对本机开放端口。镜像可执行代码并访问网络，请确认来源可信。",
+                        "Local ports only. Images can execute code and access the network. Check the source.",
+                      )}
                       {p.plan.notes.map((n) => (
                         <div key={n}>· {n}</div>
                       ))}
@@ -954,7 +1108,8 @@ function App() {
                   </div>
                   <details>
                     <summary>
-                      查看实际配置 · SHA-256 {p.plan.digest.slice(0, 12)}
+                      {tr("查看实际配置 · SHA-256", "Configuration · SHA-256 ")}
+                      {p.plan.digest.slice(0, 12)}
                     </summary>
                     <pre>{p.plan.config}</pre>
                   </details>
@@ -962,7 +1117,12 @@ function App() {
               )}
               {mode !== "details" && (
                 <>
-                  <p className="hint">执行命令 · 配置由标准输入传入</p>
+                  <p className="hint">
+                    {tr(
+                      "执行命令 · 配置由标准输入传入",
+                      "Command · Config via stdin",
+                    )}
+                  </p>
                   <pre>
                     {mode === "start" || mode === "draft"
                       ? command(p.commands.check) +
@@ -972,10 +1132,20 @@ function App() {
                   </pre>
                 </>
               )}
-              {mode === "details" && <p className="hint">项目标识　{p.id}</p>}
+              {mode === "details" && (
+                <p className="hint">
+                  {tr("项目标识", "Project ID ")}
+                  {p.id}
+                </p>
+              )}
               {problem}
               {!connected && mode !== "details" && (
-                <p className="caution">请连接 Docker 后再执行容器操作。</p>
+                <p className="caution">
+                  {tr(
+                    "请连接 Docker 后再执行容器操作。",
+                    "Connect Docker to manage containers.",
+                  )}
+                </p>
               )}
             </div>
             <div className="dialogBottom">
@@ -992,10 +1162,10 @@ function App() {
                       onClick={() => show(p, "down")}
                     >
                       <Trash2 size={15} />
-                      移除项目
+                      {tr("移除项目", "Remove project")}
                     </button>
                   ) : (
-                    <button onClick={dismiss}>取消</button>
+                    <button onClick={dismiss}>{tr("取消", "Cancel")}</button>
                   )}
                   <span className="grow" />
                   {mode === "draft" && (
@@ -1004,12 +1174,12 @@ function App() {
                       disabled={!title.trim()}
                       onClick={() => perform("save")}
                     >
-                      仅保存
+                      {tr("仅保存", "Save only")}
                     </button>
                   )}
                   {mode === "details" ? (
                     <button className="primary" onClick={dismiss}>
-                      完成
+                      {tr("完成", "Done")}
                     </button>
                   ) : (
                     <button
@@ -1023,9 +1193,9 @@ function App() {
                       onClick={() => perform(mode === "draft" ? "start" : mode)}
                     >
                       {mode === "draft"
-                        ? "保存并启动"
+                        ? tr("保存并启动", "Save and start")
                         : mode === "down"
-                          ? "确认移除"
+                          ? tr("确认移除", "Confirm removal")
                           : prompts[mode]}
                     </button>
                   )}

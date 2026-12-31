@@ -51,6 +51,19 @@ try {
     { data: example, file: false },
   ]);
   await page.reload();
+  await click("粘贴配置");
+  await page
+    .locator("textarea")
+    .fill(
+      'services: {welcome: {image: nginx:stable, ports: ["18080:80"], environment: {MODE: demoValue}}}',
+    );
+  await click("检查配置");
+  await page.getByLabel("对比收藏版本").selectOption("0");
+  await page.locator(".delta").waitFor();
+  assert.match(await page.locator(".delta").innerText(), /nginx:stable/);
+  assert.ok(!(await page.locator(".delta").innerText()).includes("demoValue"));
+  await page.screenshot({ path: "out/mobile-diff.png", fullPage: true });
+  await click("返回项目库");
   await page.locator(".row").first().click();
   await click("取消收藏");
   await click("返回项目库");
@@ -72,12 +85,24 @@ try {
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
     true,
   );
-  await click("返回项目库"); await click("粘贴配置");
-  await area.fill("services: {web: {image: nginx, env_file: web.vars, environment: {API_KEY: demoPrivate, MODE: '$MODE'}}}");
+  await click("返回项目库");
+  await click("粘贴配置");
+  await area.fill(
+    "services: {web: {image: nginx, env_file: web.vars, environment: {API_KEY: demoPrivate, MODE: '$MODE'}}}",
+  );
   await click("检查配置");
   await page.getByText(/桌面版填写项目变量/).waitFor();
   assert.ok(!(await page.locator("body").innerText()).includes("demoPrivate"));
-  await click("收藏");await page.getByRole("alert").getByText(/请先移除/).waitFor();
+  await click("收藏");
+  await page
+    .getByRole("alert")
+    .getByText(/请先移除/)
+    .waitFor();
+  await click("返回项目库");
+  page.on("dialog", (d) => d.accept());
+  await click("EN");
+  await page.getByText("Review Compose").waitFor();
+  await page.screenshot({ path: "out/mobile-en.png", fullPage: true });
   assert.deepEqual(errors, []);
   console.log(
     "PASS mobile web: GitHub fixture, upload, paste, validation, favorites, persistence, export and share bridge arguments",

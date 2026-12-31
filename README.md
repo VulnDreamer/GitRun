@@ -8,13 +8,22 @@ Preview a Docker Compose project from GitHub and run it locally on Windows or Li
 
 ![GitRun showing a local Nginx container and its port](docs/desktop.png)
 
+## GitRun 0.4.0
+
+- Windows and Linux add Operations, with per-project CPU and memory, total network and block I/O counters, configuration comparisons, snapshots and rollback. Compare a local file or explicitly check a GitHub source. A change takes effect on the next start.
+- Check images sends eligible public image names and tags to Docker Hub via Buildx. It compares digests without pulling. Different digests can reflect different platforms.
+- Stop services before copying named volumes. Restore creates a separate project. Export writes unencrypted TAR archives and a manifest to the app data directory. The copy helper needs a trusted local nginx:alpine image. Backups stay on the same engine until exported. Export before removing the project. There is no archive import wizard. Rollback does not restore data or image bytes.
+- Android compares services and volume names with a favorite or the upstream file. It still cannot control Docker. All three clients offer Chinese and English controls. Some native diagnostics remain in Chinese.
+
+![Operations demo](docs/operations.png)
+
 ## Linux desktop · x86_64
 
 Use the unsigned AppImage or Debian package from [Releases](https://github.com/VulnDreamer/GitRun/releases). Check both against SHA256SUMS.txt. Built on Ubuntu 24.04, older glibc versions may not work. Open the DEB with your distribution's package installer. It declares GTK 3, WebKitGTK 4.1 and xdg-utils. To run the AppImage in a desktop session with FUSE support:
 
 ```sh
-chmod +x GitRun_0.3.0_x86_64.AppImage
-./GitRun_0.3.0_x86_64.AppImage
+chmod +x GitRun_0.4.0_x86_64.AppImage
+./GitRun_0.4.0_x86_64.AppImage
 ```
 
 Install [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/) separately. GitRun respects an explicit local Unix DOCKER_HOST and rejects remote endpoints. Otherwise it probes /var/run/docker.sock, the rootless socket under XDG_RUNTIME_DIR (fallback /run/user/UID), then the Docker Desktop user socket. Docker Desktop for Linux is unverified. A standalone docker-compose fallback requires explicit consent in Environment because v1 can interpret variables differently. GitRun does not request elevation or modify the daemon, socket or groups. Check [Docker's account permission guidance](https://docs.docker.com/engine/install/linux-postinstall/) first. Membership in the docker group effectively grants root access.
@@ -25,7 +34,7 @@ For local builds use the dependencies listed in [.github/workflows/build.yml](.g
 
 ## Quick start
 
-The [Windows x64 MSIX](https://github.com/VulnDreamer/GitRun/releases/tag/v0.3.0) targets Windows 10 build 19041 or later and requires WebView2. It uses a self-signed test certificate. MSIX installation has not been tested. Windows must trust that certificate to install the MSIX. Verify the package and public CER using the unified SHA256SUMS.txt before evaluating trust. If you prefer to keep your trust settings unchanged, use the EXE installer. See [Microsoft’s test signing guidance](https://learn.microsoft.com/windows/msix/package/create-certificate-package-signing).
+The [Windows x64 MSIX](https://github.com/VulnDreamer/GitRun/releases/tag/v0.4.0) targets Windows 10 build 19041 or later and requires WebView2. It uses a self-signed test certificate. MSIX installation has not been tested. Windows must trust that certificate to install the MSIX. Verify the package and public CER using the unified SHA256SUMS.txt before evaluating trust. If you prefer to keep your trust settings unchanged, use the EXE installer. See [Microsoft’s test signing guidance](https://learn.microsoft.com/windows/msix/package/create-certificate-package-signing).
 
 The current app interface is in Simplified Chinese. The steps below include the button labels you’ll see on screen.
 
@@ -70,7 +79,7 @@ Install the test APK on Android 8.0 or newer with an up-to-date Android System W
 
 ## Before you run a project
 
-- GitRun checks the fields and shows the normalized configuration sent to Compose. Starting a saved project uses that snapshot. Import the file again to pick up upstream changes.
+- GitRun checks the fields and shows the normalized configuration sent to Compose. Starting a saved project uses that snapshot. Use Operations to check for upstream changes.
 - A configuration check cannot establish image safety. Containers can run code, access the network and consume local resources. Tags can change. The configuration hash does not identify the image bytes. Prefer verified images pinned by digest. See [Docker’s Compose trust model](https://docs.docker.com/compose/trust-model/).
 - On Windows, snapshots are stored in plain text in `%LOCALAPPDATA%\app.gitrun.desktop\library.sqlite`. Avoid importing credentials. Back up data before removing a project.
 - If a port is already taken, review the suggested replacement. GitRun leaves other processes alone.
@@ -104,7 +113,7 @@ npm run test:mobile
 ./android/build.ps1
 ```
 
-The build uses the Android SDK tools, verifies the signature and checks alignment. Output goes to `out/GitRun_0.3.0_android-test.apk`. The first build creates a local test key and password file under `.android` in your home directory. Keep both outside the repository. A self-built APK uses a different signing certificate from the release. The browser test uses a local fixture and a simulated sharing interface.
+The build uses the Android SDK tools, verifies the signature and checks alignment. Output goes to `out/GitRun_0.4.0_android-test.apk`. The first build creates a local test key and password file under `.android` in your home directory. Keep both outside the repository. A self-built APK uses a different signing certificate from the release. The browser test uses a local fixture and a simulated sharing interface.
 
 ## Contributing
 

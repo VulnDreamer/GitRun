@@ -168,6 +168,7 @@ fn detect(dir: &Path) -> Result<Target, String> {
 }
 #[derive(Serialize, Default, Debug)]
 pub struct Health {
+    pub metrics: HashMap<String, Metric>,
     pub compose: String,
     pub standalone: bool,
     pub linux: bool,
@@ -243,6 +244,9 @@ pub fn health(dir: &Path, projects: &[Project]) -> Health {
     })();
     if let Err(e) = result {
         h.error = e;
+    }
+    if h.error.is_empty() && h.states.values().any(|s| s == "running" || s == "partial") {
+        h.metrics = sample(dir, projects).unwrap_or_default();
     }
     h
 }
@@ -320,5 +324,252 @@ mod tests {
         assert!(args("gr-0000000000000000", "prune").is_err());
         assert!(args("other-project", "stop").is_err());
         assert!(!args("gr-1234567890abcdef", "down").unwrap().contains(&"-v"));
+    }
+}
+pub fn local_host(dir: &Path) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        Ok(detect(dir)?.host)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        endpoint(dir)
+    }
+}
+pub fn local(dir: &Path, host: &str, args: &[&str], timeout: u64) -> Result<String, String> {
+    launch(dir, "docker", args, "", timeout, Some(host))
+}
+#[derive(Serialize, Default, Debug)]
+pub struct Metric {
+    cpu: f64,
+    memory: f64,
+    pub network: Option<[f64; 2]>,
+    pub disk: Option<[f64; 2]>,
+    containers: usize,
+}
+fn memory_mib(value: &str) -> Option<f64> {
+    let val = value.split('/').next()?.trim();
+    for (unit, mult) in [
+        ("GiB", 1024.),
+        ("MiB", 1.),
+        ("KiB", 1. / 1024.),
+        ("GB", 1e9 / 1048576.),
+        ("MB", 1e6 / 1048576.),
+        ("TB", 1e12 / 1048576.),
+        ("kB", 1e3 / 1048576.),
+        ("B", 1. / 1048576.),
+    ] {
+        if let Some(num) = val.strip_suffix(unit) {
+            return Some(num.trim().parse::<f64>().ok()? * mult);
+        }
+    }
+    None
+}
+fn sample(dir: &Path, projects: &[Project]) -> Result<HashMap<String, Metric>, String> {
+    let host = local_host(dir)?;
+    let raw = local(
+        dir,
+        &host,
+        &[
+            "ps",
+            "--filter",
+            "label=com.docker.compose.project",
+            "--format",
+            r#"{{.ID}}|{{.Label "com.docker.compose.project"}}"#,
+        ],
+        10,
+    )?;
+    let mut ids = HashMap::new();
+    for (id, p) in raw.lines().filter_map(|s| s.split_once('|')) {
+        if projects.iter().any(|x| x.id == p)
+            && id.len() == 12
+            && id.bytes().all(|x| x.is_ascii_hexdigit())
+        {
+            ids.insert(id, p);
+        }
+    }
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut args = vec![
+        "stats",
+        "--no-stream",
+        "--format",
+        "{{.ID}}|{{.CPUPerc}}|{{.MemUsage}}|{{.NetIO}}|{{.BlockIO}}",
+    ];
+    args.extend(ids.keys().copied());
+    let stats = local(dir, &host, &args, 12)?;
+    let mut out = HashMap::new();
+    for l in stats.lines() {
+        let row: Vec<_> = l.split('|').collect();
+        if let [id, cpu, mem, net, disk] = row.as_slice() {
+            if let (Some(owner), Ok(c), Some(m)) = (
+                ids.get(id),
+                cpu.trim_end_matches('%').parse::<f64>(),
+                memory_mib(mem),
+            ) {
+                let entry = out.entry(owner.to_string()).or_insert_with(Metric::default);
+                entry.cpu += c;
+                entry.memory += m;
+                let add = |last: Option<[f64; 2]>, value: &str| -> Option<[f64; 2]> {
+                    let old = if entry.containers == 0 {
+                        [0., 0.]
+                    } else {
+                        last?
+                    };
+                    let pair = io_pair(value)?;
+                    Some([old[0] + pair[0], old[1] + pair[1]])
+                };
+                entry.network = add(entry.network, net);
+                entry.disk = add(entry.disk, disk);
+                entry.containers += 1;
+            }
+        }
+    }
+    Ok(out)
+}
+fn io_pair(value: &str) -> Option<[f64; 2]> {
+    let (a, b) = value.split_once('/')?;
+    Some([memory_mib(a)?, memory_mib(b)?])
+}
+
+pub fn archive(
+    dir: &Path,
+    host: &str,
+    volume: &str,
+    owner: &str,
+    dest: &Path,
+) -> Result<(), String> {
+    let label = local(
+        dir,
+        host,
+        &[
+            "volume",
+            "inspect",
+            volume,
+            "--format",
+            r#"{{index .Labels "gitrun.backup"}}"#,
+        ],
+        10,
+    )?;
+    if label != owner {
+        return Err("备份标识不匹配".into());
+    }
+    let file = std::fs::File::create_new(dest).map_err(|e| e.to_string())?;
+    let mut child = cli("docker")
+        .env_remove("DOCKER_CONTEXT")
+        .env("DOCKER_HOST", host)
+        .current_dir(dir)
+        .args([
+            "run",
+            "--rm",
+            "--pull=never",
+            "--network=none",
+            "--read-only",
+            "--security-opt=no-new-privileges",
+            "--mount",
+            &format!("type=volume,src={volume},dst=/source,readonly,volume-nocopy"),
+            "--entrypoint",
+            "/bin/tar",
+            "nginx:alpine",
+            "-C",
+            "/source",
+            "-cf",
+            "-",
+            ".",
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(Stdio::from(file))
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    match child.wait_timeout(Duration::from_secs(600)) {
+        Ok(Some(s)) if s.success() => Ok(()),
+        _ => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err("卷导出失败，请检查空间和本地 nginx:alpine 镜像。".into())
+        }
+    }
+}
+
+pub fn check_images(dir: &Path, p: &Project) -> Result<String, String> {
+    let host = local_host(dir)?;
+    let mut lines = vec![];
+    for image in p
+        .plan
+        .images
+        .iter()
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        let parts: Vec<_> = image.split('/').collect();
+        let name = match parts.as_slice() {
+            [name] if !name.contains('@') => format!("docker.io/library/{name}"),
+            [user, _]
+                if !user.contains(['.', ':']) && *user != "localhost" && !image.contains('@') =>
+            {
+                format!("docker.io/{image}")
+            }
+            ["docker.io", ..] if !image.contains('@') => image.to_string(),
+            _ => {
+                lines.push(format!("{image} · 跳过固定摘要或其他仓库"));
+                continue;
+            }
+        };
+        let local_id = local(
+            dir,
+            &host,
+            &[
+                "image",
+                "inspect",
+                image,
+                "--format",
+                "{{json .RepoDigests}}",
+            ],
+            8,
+        )
+        .ok()
+        .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
+        .unwrap_or_default();
+        let result = if local_id.is_empty() {
+            "缺少本地摘要"
+        } else {
+            match local(
+                dir,
+                &host,
+                &[
+                    "buildx",
+                    "imagetools",
+                    "inspect",
+                    &name,
+                    "--format",
+                    "{{.Manifest.Digest}}",
+                ],
+                18,
+            ) {
+                Ok(remote) if remote.starts_with("sha256:") && remote.len() == 71 => {
+                    if local_id.iter().any(|s| s.ends_with(&format!("@{remote}"))) {
+                        "摘要一致"
+                    } else {
+                        "摘要不同，请核对平台与标签"
+                    }
+                }
+                _ => "查询失败，请检查网络或 Buildx",
+            }
+        };
+        lines.push(format!("{image} · {result}"));
+    }
+    Ok(lines.join("\n"))
+}
+
+#[cfg(test)]
+mod metric_tests {
+    #[test]
+    fn docker_counters() {
+        assert_eq!(
+            super::io_pair("1.5MB / 2kB"),
+            Some([1500000. / 1048576., 2000. / 1048576.])
+        );
+        assert_eq!(super::io_pair("-- / --"), None);
     }
 }

@@ -1,5 +1,10 @@
 # GitRun verification
 
+## 0.4.0 operations
+
+Run npm test, npm run test:ui, node tests/operations.mjs and npm run test:mobile. With local trusted nginx:alpine and redis:7-alpine images and Compose v2, run cargo test --locked --manifest-path src-tauri/Cargo.toml isolated_volume -- --ignored --nocapture. The test uses disposable resources. It checks metrics, refusal while a volume is in use, a TAR payload, restored contents and launching the restored project. This is a fixture check, not a database consistency, extended attribute or disaster recovery test. The UI tests use synthetic data. Android 13 emulator upgrade was checked separately. Windows MSIX installation and physical Android devices are unverified.
+
+
 ## Linux 0.3.0 — §11 self-check
 
 [Ubuntu CI job](https://github.com/VulnDreamer/GitRun/actions/runs/50479090505/job/155757054989) · [Filtered log](linux-matrix.log.txt) · [WSLg preview](wsl-preview.png) · [Missing CLI](wsl-diagnostics.png)

@@ -126,7 +126,7 @@ try {
   });
   await page.getByRole("button", { name: "刷新", exact: true }).click();
   await page.getByText(/需要确认独立版/).waitFor();
-  await page.locator("nav button").nth(2).click();
+  await page.locator("nav").getByText("环境检查", { exact: true }).click();
   const opt = page.getByRole("checkbox");
   assert.equal(await opt.isChecked(), false);
   await opt.check();

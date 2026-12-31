@@ -268,3 +268,71 @@ textarea::placeholder {
     padding: 16px 13px;
   }
 }
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+  margin: 16px 0;
+}
+.summary div {
+  background: white;
+  border: 1px solid #dde6e6;
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 13px;
+  color: #526878;
+}
+.summary b {
+  display: block;
+  font-size: 24px;
+  color: #086d5b;
+}
+.compare {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  gap: 8px;
+  margin: 12px 0;
+}
+.compare select {
+  width: 56%;
+  padding: 10px;
+  background: white;
+  color: #183a40;
+  border: 1px solid #d0dcdc;
+  border-radius: 9px;
+}
+.delta {
+  background: #fff;
+  border: 1px solid #c7e5da;
+  border-radius: 12px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.delta > div + div {
+  padding: 12px 0;
+  border-top: 1px solid #e0ece7;
+}
+.delta code {
+  display: block;
+  white-space: pre-wrap;
+  margin-top: 6px;
+  color: #08785d;
+}
+.delta p {
+  font-size: 13px;
+}
+
+.language {
+  margin-left: auto;
+  min-width: 40px;
+  color: #7cead0;
+}
+header span {
+  margin-left: 0;
+}
+.summary div {
+  overflow-wrap: anywhere;
+}

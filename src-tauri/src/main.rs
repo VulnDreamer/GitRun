@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod docker;
+mod ops;
 mod inputs;
 #[cfg(test)]
 mod matrix;
@@ -380,7 +381,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            library, status, analyze, save, action, open_local, advise
+            library, status, analyze, save, action, open_local, advise, ops::revisions, ops::revise
         ])
         .run(tauri::generate_context!())
         .expect("Cannot launch GitRun");
