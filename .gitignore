@@ -14,3 +14,6 @@ test-results/
 *.pass
 *.apk
 *.idsig
+
+/distribution/*.egg-info/
+/distribution/__pycache__/

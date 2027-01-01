@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gitrun-desktop"
+version = "0.4.0"
+requires-python = ">=3.10"
+description = "Download GitRun installers and verify release checksums"
+readme = "README.md"
+license = "MIT"
+[project.urls]
+Homepage = "https://github.com/VulnDreamer/GitRun"
+[project.scripts]
+gitrun-desktop = "gitrun_desktop:main"
+[tool.setuptools]
+py-modules = ["gitrun_desktop"]
