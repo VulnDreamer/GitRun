@@ -1,21 +1,55 @@
 # GitRun
 
-[English](README.md) · **简体中文**
+[English](README.md) · **简体中文** · [v0.4.0](https://github.com/VulnDreamer/GitRun/releases/tag/v0.4.0) · [PyPI](https://pypi.org/project/gitrun-desktop/0.4.0/) · [npm](https://www.npmjs.com/package/gitrun-desktop) · [MIT](LICENSE)
 
-GitRun 从公开 GitHub 仓库或本地 YAML 文件导入简单的 Compose 项目。你可以核对镜像、端口、配置和命令，再决定是否启动。
+从公开 GitHub 仓库或本地 YAML 导入 Docker Compose 项目。Windows 和 Linux 可以预览、启动和管理容器，Android 用于检查、对比与分享配置。
 
-[下载安装包](https://github.com/VulnDreamer/GitRun/releases) · [支持范围](#支持范围) · [从源码构建](#从源码构建) · [MIT](LICENSE)
+## 下载安装包
 
-![GitRun 桌面端管理本机 Nginx 示例](docs/desktop.png)
+| 平台 | 文件 | 运行条件 |
+| --- | --- | --- |
+| Windows x64 | [EXE 安装程序](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_x64-setup.exe) · [MSIX](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_x64.msix) · [公开证书](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_x64.cer) | 需要 WebView2。EXE 未签名，MSIX 使用自签名测试证书。 |
+| Linux x86_64 | [AppImage](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_x86_64.AppImage) · [Debian 包](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_amd64.deb) | 基于 Ubuntu 24.04 构建，两个文件均未签名。 |
+| Android 8+ | [APK](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_android-test.apk) | 沿用 0.3.0 测试签名，建议更新 Android System WebView。 |
 
-## GitRun 0.4.0 使用说明
+用 [SHA256SUMS.txt](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/SHA256SUMS.txt) 核对下载文件。没有 Docker 时，桌面端仍可导入、预览和保存项目。启动容器前请在「环境检查」确认本机引擎与 Compose 可用。
 
-- Windows 和 Linux 的运行中心显示项目 CPU、内存及网络和磁盘读写累计值。支持手动检查 GitHub 上游、对比本地配置、创建快照和回滚。变更在下次启动时生效。
-- 检查镜像会通过 Buildx 向 Docker Hub 发送符合条件的镜像名与标签，只比较摘要，不自动拉取。平台差异也可能造成摘要不同。
-- 备份命名卷前请先停止服务，并准备可信的本地 nginx:alpine 镜像。恢复会创建独立项目和数据卷。卷副本仍在同一引擎内，移除项目前请先导出。导出文件位于应用数据目录，包含明文 TAR 和清单，请妥善保管。暂未提供从 TAR 自动导入的向导。配置回滚不会恢复镜像和数据。
-- Android 可与收藏或上游配置对比服务字段和卷名，仍由桌面端管理 Docker。三端支持中英文界面，部分原生提示保留中文。
+[WinGet 收录申请 #524365](https://github.com/microsoft/winget-pkgs/pull/524365) 仍在审核中。请先使用上面的 Windows 安装包。
 
-![Operations demo](docs/operations.png)
+### 用命令行下载
+
+npm 和 PyPI 的包名都是 **`gitrun-desktop`**。这两个工具会下载并校验安装包，由你决定何时运行。选择其中一种方式，在支持硬链接的可写目录执行。
+
+**Node.js 22+**
+
+```sh
+npx gitrun-desktop@0.4.0 windows
+```
+
+**Python 3.10+**
+
+```sh
+python -m pip install gitrun-desktop==0.4.0
+gitrun-desktop android
+```
+
+可将目标替换为 `windows`、`linux`、`deb`、`android`、`msix` 或 `cer`。加上 `--url` 只打印链接。工具不会覆盖同名文件。[完整参数](distribution/README.md)
+
+## 运行中心
+
+选择「运行中心 → 查看演示」，无需启动容器即可查看示例。返回本机后，前台约每 15 秒刷新一次。CPU 和内存显示采样值，网络与磁盘显示运行中容器的累计读写量。
+
+![运行中心只读演示，显示资源采样、配置快照和卷备份](docs/operations.png)
+
+| 要做的事 | 操作与影响 |
+| --- | --- |
+| 更新配置 | 选择「对比新配置」或「检查上游」。确认后自动保存旧快照，新配置在下次启动时生效。 |
+| 检查镜像 | 通过 Buildx 向 Docker Hub 发送符合条件的公开镜像名称和标签，比较摘要，不拉取镜像。平台差异也可能导致摘要不同。 |
+| 回滚配置 | 切换项目库里的配置，不会还原镜像或数据卷，也不会改变当前运行的容器。 |
+| 备份与恢复 | 停止使用该卷的所有容器，准备可信的本地 `nginx:alpine` 镜像。恢复会创建独立项目与新卷，启动前请核对端口。 |
+| 导出备份 | 每个命名卷生成一个未加密的 TAR 文件，另附 `manifest.json`。导出后请移到独立存储。当前版本没有 TAR 导入向导。 |
+
+**移除项目前请先导出需要的备份。** 卷副本保存在同一 Docker 引擎中，移除项目后无法从该页面访问历史。
 
 ## Linux 桌面端 · x86_64
 
@@ -33,6 +67,8 @@ chmod +x GitRun_0.4.0_x86_64.AppImage
 本地构建所需系统库见 [Linux 工作流](.github/workflows/build.yml)。准备稳定版 Rust 与 Node 24 后运行 `npm ci`、`npm test` 和 `npm exec -- tauri build --bundles deb,appimage`。
 
 ## 用一分钟试跑 Nginx
+
+Windows、Linux 和 Android 都可以点 **EN** 或 **中文** 切换语言。切换时页面会刷新，请提前保存编辑内容。部分原生提示仍为中文。
 
 [Windows x64 MSIX 测试包](https://github.com/VulnDreamer/GitRun/releases/tag/v0.4.0) 面向 Windows 10 内部版本 19041 及以上，需要 WebView2。未做 MSIX 安装实测。此包使用自签名测试证书，Windows 需要信任该证书才能安装。请先用统一的 SHA256SUMS.txt核对安装包和公开 CER，再决定是否信任。希望保持系统信任设置不变时，请使用 EXE 安装包。详见[微软测试签名说明](https://learn.microsoft.com/zh-cn/windows/msix/package/create-certificate-package-signing)。
 
@@ -62,7 +98,9 @@ Android 8.0 及以上可安装测试 APK。建议使用较新的 Android System 
 2. 核对镜像、端口和检查提示。星标收藏可供离线查看。手机只做基础检查，最终以桌面端预览和 Compose 验证为准。
 3. 选择「导出 YAML」保存到文件，或通过系统分享原文。传到电脑后用 GitRun 导入。收藏和导出的内容均未加密，请勿使用含私密信息的文件。
 
-<p><img width="305" src="docs/mobile-home.png" alt="GitRun Android 首页"> &nbsp; <img width="305" src="docs/mobile-preview.png" alt="GitRun Android 配置预览"></p>
+打开新配置后，在「对比收藏版本」选择旧配置。GitHub 来源还可以点「检查上游配置」。对比区只显示服务变更字段、镜像、端口和卷名变化，导出与分享仍包含原文。
+
+<img width="310" src="docs/mobile-diff.png" alt="Android 收藏版本对比">
 
 ## 支持范围
 
@@ -77,7 +115,7 @@ Android 8.0 及以上可安装测试 APK。建议使用较新的 Android System 
 
 ## 运行前请留意
 
-- GitRun 读取指定配置和用户选择的关联文件。配置经过字段检查和规范化，预览展示实际传给 Compose 的内容。启动时使用保存的快照。仓库更新后请重新导入。
+- GitRun 读取指定配置和用户选择的关联文件。配置经过字段检查和规范化，预览展示实际传给 Compose 的内容。启动时使用保存的快照。仓库更新后可在运行中心检查上游配置。
 - 配置检查无法证明镜像可信。镜像可执行代码、访问网络并占用本机资源。标签可能变化，配置摘要不代表镜像摘要。优先使用自己核验的镜像和固定摘要。参阅 [Docker Compose 信任模型](https://docs.docker.com/compose/trust-model/)。
 - Windows 端在 `%LOCALAPPDATA%\app.gitrun.desktop\library.sqlite` 明文保存项目配置。请勿导入携带密钥或其他敏感信息的文件。移除项目前请自行备份数据。
 - 遇到端口冲突时，可应用推荐端口或调整 YAML。GitRun 不会自动关闭占用端口的程序。
@@ -91,6 +129,7 @@ npm ci
 npm run dev
 npm test
 npm run test:ui
+node tests/operations.mjs
 npm run installer
 ```
 

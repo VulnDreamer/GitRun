@@ -1,21 +1,55 @@
 # GitRun
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [v0.4.0](https://github.com/VulnDreamer/GitRun/releases/tag/v0.4.0) · [PyPI](https://pypi.org/project/gitrun-desktop/0.4.0/) · [npm](https://www.npmjs.com/package/gitrun-desktop) · [MIT](LICENSE)
 
-Preview a Docker Compose project from GitHub and run it locally on Windows or Linux. The Android companion lets you inspect a configuration on your phone and share it with your computer.
+Import a Docker Compose project from a public GitHub repository or a local YAML file. Preview, run and manage containers on Windows or Linux. Use Android to inspect, compare and share configurations.
 
-[Download GitRun](https://github.com/VulnDreamer/GitRun/releases) · [Quick start](#quick-start) · [Supported configurations](#supported-configurations) · [Build from source](#build-from-source) · [MIT license](LICENSE)
+## Download GitRun
 
-![GitRun showing a local Nginx container and its port](docs/desktop.png)
+| Platform | Files | Requirements |
+| --- | --- | --- |
+| Windows x64 | [EXE installer](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_x64-setup.exe) · [MSIX](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_x64.msix) · [Public certificate](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_x64.cer) | Requires WebView2. Unsigned EXE and self-signed test MSIX. |
+| Linux x86_64 | [AppImage](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_x86_64.AppImage) · [Debian package](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_amd64.deb) | Built on Ubuntu 24.04. Both packages are unsigned. |
+| Android 8+ | [APK](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/GitRun_0.4.0_android-test.apk) | Uses the 0.3.0 test certificate. Use an up-to-date Android System WebView. |
 
-## GitRun 0.4.0
+Check your download against [SHA256SUMS.txt](https://github.com/VulnDreamer/GitRun/releases/download/v0.4.0/SHA256SUMS.txt). You can import, preview and save projects without Docker. To start containers, verify the local engine and Compose in **Environment**.
 
-- Windows and Linux add Operations, with per-project CPU and memory, total network and block I/O counters, configuration comparisons, snapshots and rollback. Compare a local file or explicitly check a GitHub source. A change takes effect on the next start.
-- Check images sends eligible public image names and tags to Docker Hub via Buildx. It compares digests without pulling. Different digests can reflect different platforms.
-- Stop services before copying named volumes. Restore creates a separate project. Export writes unencrypted TAR archives and a manifest to the app data directory. The copy helper needs a trusted local nginx:alpine image. Backups stay on the same engine until exported. Export before removing the project. There is no archive import wizard. Rollback does not restore data or image bytes.
-- Android compares services and volume names with a favorite or the upstream file. It still cannot control Docker. All three clients offer Chinese and English controls. Some native diagnostics remain in Chinese.
+[WinGet submission #524365](https://github.com/microsoft/winget-pkgs/pull/524365) is under review. Use the Windows downloads above in the meantime.
 
-![Operations demo](docs/operations.png)
+### Download from a terminal
+
+The npm and PyPI packages are both called **`gitrun-desktop`**. They download and verify an installer, leaving you to run it. Choose either method and use a writable directory on a filesystem that supports hard links.
+
+**Node.js 22+**
+
+```sh
+npx gitrun-desktop@0.4.0 windows
+```
+
+**Python 3.10+**
+
+```sh
+python -m pip install gitrun-desktop==0.4.0
+gitrun-desktop android
+```
+
+Choose `windows`, `linux`, `deb`, `android`, `msix` or `cer`. Add `--url` to print the link only. Existing files are never overwritten. [Downloader reference](distribution/README.md)
+
+## Operations
+
+Select **Operations → Demo** to explore sample data without launching containers. In the local view, the foreground dashboard refreshes about every 15 seconds. CPU and memory are samples. Network and disk figures are cumulative totals for running containers.
+
+![Read-only Operations demo showing resources, revisions and volume backups](docs/operations.png)
+
+| Task | What happens |
+| --- | --- |
+| Update a configuration | Choose **Compare** or **Check upstream**. Confirming saves the old snapshot. The new configuration applies on the next start. |
+| Check images | Buildx sends eligible public image names and tags to Docker Hub and compares digests without pulling images. Platform differences can also affect digests. |
+| Roll back | Switch the saved configuration. Running containers, image bytes and volume data are unchanged. |
+| Back up and restore | Stop all containers using the volume and prepare a trusted local `nginx:alpine` image. Restore creates a separate project and new volumes. Check ports before starting it. |
+| Export a backup | GitRun writes one unencrypted TAR per named volume and a `manifest.json`. Move the export to separate storage. There is no TAR import wizard. |
+
+**Export needed backups before removing a project.** Volume copies stay on the same Docker engine. Removing a project makes its history inaccessible from this page.
 
 ## Linux desktop · x86_64
 
@@ -36,7 +70,7 @@ For local builds use the dependencies listed in [.github/workflows/build.yml](.g
 
 The [Windows x64 MSIX](https://github.com/VulnDreamer/GitRun/releases/tag/v0.4.0) targets Windows 10 build 19041 or later and requires WebView2. It uses a self-signed test certificate. MSIX installation has not been tested. Windows must trust that certificate to install the MSIX. Verify the package and public CER using the unified SHA256SUMS.txt before evaluating trust. If you prefer to keep your trust settings unchanged, use the EXE installer. See [Microsoft’s test signing guidance](https://learn.microsoft.com/windows/msix/package/create-certificate-package-signing).
 
-The current app interface is in Simplified Chinese. The steps below include the button labels you’ll see on screen.
+Use **EN** or **中文** to switch languages on Windows, Linux or Android. Switching reloads the page, so save your edits first. Some native messages remain in Chinese.
 
 1. Start a local Docker engine on Linux x86_64 or Docker Desktop with Linux containers on Windows x64. Open **环境检查** (Environment) to check Docker and Compose.
 2. In **项目库** (Library), choose the Nginx example. Alternatively, paste `https://github.com/VulnDreamer/GitRun/tree/main/examples` and click **分析项目** (Analyze).
@@ -64,7 +98,9 @@ Install the test APK on Android 8.0 or newer with an up-to-date Android System W
 2. Inspect images, port mappings and warnings. Tap **收藏** (Favorite) for offline access. Mobile checks are preliminary. Review the desktop preview before running a project.
 3. Tap **导出 YAML** (Export) to save the file, or **分享配置** (Share) to send the original text via the Android share sheet. Transfer the file to your computer and import it in GitRun. Saved and exported configurations are plain text. Keep secrets out of them.
 
-<p><img width="305" src="docs/mobile-home.png" alt="GitRun for Android home screen"> &nbsp; <img width="305" src="docs/mobile-preview.png" alt="Compose file preview on Android"></p>
+Open a new configuration and select a saved baseline under **Compare favorite**. For GitHub sources, choose **Check upstream**. The comparison shows changed field names, images, ports and volume-name changes. Exports and shares still include the original YAML.
+
+<img width="310" src="docs/mobile-diff.png" alt="Android comparison with a favorite">
 
 ## Supported configurations
 
@@ -95,6 +131,7 @@ npm ci
 npm run dev
 npm test
 npm run test:ui
+node tests/operations.mjs
 npm run installer
 ```
 
